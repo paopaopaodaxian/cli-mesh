@@ -1,6 +1,6 @@
-# CLI Mesh 0.6.3 核心契约（CONTRACT.md）
+# CLI Mesh 0.7.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.6.3 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.7.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -338,7 +338,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.6.3",
+  "version": "0.7.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -606,16 +606,15 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.6.3`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.7.0`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
 ### 6.1 `create_canvas`
 
-创建或复用对话并新建画布，可选同时创建根节点。
+创建或复用对话。Codex 和 AGY 未指定画布 ID 时复用 main，同一根节点可重复请求。显式 ID 保持独立。界面按主会话展示一张[会话画布](docs/manual.md#会话画布与任务分组)，原图与执行身份不变。
 
-- 必填：`canvas_name`。
-- 可选：`session_id`、`title`、`initiator`（默认 `mcp`）、`canvas_id`、`root_label`、`root_prompt`、`root_node_id`（默认 `root`）。
+- 可选参数包括 `canvas_name`、`session_id`、`title`、`initiator`（默认 `mcp`）、`canvas_id`、`root_label`、`root_prompt`、`root_node_id`（默认 `root`）。
 - 返回 `{"session": ..., "canvas": ...}`；提供 `root_label` 时还返回 `root_node`。
 
 ### 6.2 `dispatch_cli`
@@ -625,7 +624,7 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 | 参数 | 类型 | 必填 / 默认值 | 含义 |
 | --- | --- | --- | --- |
 | `session_id` | string | 必填 | 对话 ID。 |
-| `canvas_id` | string | 必填 | 画布 ID。 |
+| `canvas_id` | string | Codex / AGY 默认 main | 其他发起方必填。 |
 | `cli` | string | 必填 | 适配器名称，如 `kimi`、`codex`、`shell`。 |
 | `label` | string | 必填 | 节点展示名称。 |
 | `prompt` | string | 必填 | 提示词或 Shell 命令。 |

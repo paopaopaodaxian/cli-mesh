@@ -54,25 +54,21 @@ def cmd_new_canvas(args: argparse.Namespace) -> int:
         title=session_title,
         initiator=initiator,
     )
-    canvas = store.create_canvas(
-        session_id=session["session_id"],
-        name=args.name,
-        canvas_id=args.canvas_id,
-    )
+    canvas = store.open_board(session, args.name, args.canvas_id)
     result = {"session": session, "canvas": canvas}
     if args.root_label:
         root_node = store.create_node(
             session_id=session["session_id"],
             canvas_id=canvas["canvas_id"],
             parent_ids=[],
-            cli=store.normalize_initiator(args.root_cli or initiator),
+            cli=store.normalize_initiator(args.root_cli or session["initiator"]),
             label=args.root_label,
             prompt=args.root_prompt or "",
             command="",
             cwd=args.cwd or "",
             layer=0,
             status=args.root_status,
-            node_id=args.root_node_id,
+            node_id=args.root_node_id, reuse_root=canvas["canvas_id"] == "main",
         )
         result["root_node"] = control.receipt(root_node, "compact")
     _print_json(result)
@@ -98,7 +94,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     artifacts = _split_csv(args.artifacts)
     node = runner.run_node(
         session_id=args.session_id,
-        canvas_id=args.canvas_id,
+        canvas_id=store.dispatch_canvas_id(args.session_id, args.canvas_id),
         cli=control.route(args.cli, args.prompt),
         label=args.label or args.cli,
         prompt=args.prompt,
@@ -146,6 +142,7 @@ def cmd_decide(args: argparse.Namespace) -> int:
 
 
 def cmd_record_node(args: argparse.Namespace) -> int:
+    args.canvas_id = store.dispatch_canvas_id(args.session_id, args.canvas_id)
     parent_ids = _split_csv(args.parent)
     artifacts = _split_csv(args.artifacts)
     node = store.create_node(
@@ -230,8 +227,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_nc.add_argument("--title", default="", help="Session title")
     p_nc.add_argument("--initiator", default="cli", help="Session initiator (e.g. claude, codex)")
-    p_nc.add_argument("--name", required=True, help="Canvas name")
-    p_nc.add_argument("--canvas-id", default=None, help="Canvas ID (auto-generated if omitted)")
+    p_nc.add_argument("--name", default="", help="Canvas name")
+    p_nc.add_argument("--canvas-id", default=None, help="Canvas ID (Codex/AGY default: main)")
     p_nc.add_argument("--root-label", default=None, help="If set, create a layer=0 root node")
     p_nc.add_argument("--root-prompt", default="", help="Prompt/description for root node")
     p_nc.add_argument("--root-cli", default=None, help="CLI tag for root node (defaults to initiator)")
@@ -243,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
     # run
     p_run = sub.add_parser("run", help="Run an external CLI adapter and record output")
     p_run.add_argument("--session-id", required=True)
-    p_run.add_argument("--canvas-id", required=True)
+    p_run.add_argument("--canvas-id", help="Codex/AGY default: main")
     p_run.add_argument("--cli", required=True, help="Adapter key (e.g. kimi, codex, shell)")
     p_run.add_argument("--label", default="", help="Display label for the node")
     p_run.add_argument("--prompt", required=True, help="Prompt or shell command")
@@ -305,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
     # record-node
     p_rec = sub.add_parser("record-node", help="Record a non-executed node (e.g. initiator or review)")
     p_rec.add_argument("--session-id", required=True)
-    p_rec.add_argument("--canvas-id", required=True)
+    p_rec.add_argument("--canvas-id", help="Codex/AGY default: main")
     p_rec.add_argument("--cli", default="initiator")
     p_rec.add_argument("--label", required=True)
     p_rec.add_argument("--prompt", default="")

@@ -505,6 +505,25 @@ def rename_session(session_id: str, title: str) -> Dict[str, Any]:
     return sdata
 
 
+def open_board(session, name="", canvas_id=None):
+    """Default CLI/MCP dispatches share a stable ID. Explicit IDs remain isolated."""
+    sid = session["session_id"]
+    if not canvas_id and (session["initiator"] in ("Codex", "Antigravity")
+                          or sid.startswith(("codex_", "agy_"))):
+        canvas_id = "main"
+        name = session.get("title") or name
+    return create_canvas(sid, name or "默认画布", canvas_id=canvas_id)
+
+
+def dispatch_canvas_id(session_id, canvas_id):
+    if canvas_id:
+        return canvas_id
+    session = _read_json(_session_dir(_safe_id(session_id)) / "session.json")
+    if session.get("initiator") not in ("Codex", "Antigravity") and not session_id.startswith(("codex_", "agy_")):
+        raise ValueError("请指定 canvas_id")
+    return open_board(session)["canvas_id"]
+
+
 def create_canvas(
     session_id: str,
     name: str,
@@ -550,6 +569,7 @@ def create_node(
     status: str = "queued",
     node_id: Optional[str] = None,
     artifacts: Optional[List[str]] = None,
+    reuse_root: bool = False,
 ) -> Dict[str, Any]:
     sid = _safe_id(session_id)
     cid = _safe_id(canvas_id)
@@ -575,6 +595,12 @@ def create_node(
 
         ndir = _node_dir(sid, cid, nid)
         if (ndir / "meta.json").is_file():
+            if reuse_root:
+                existing = _read_json(ndir / "meta.json")
+                if (not existing.get("run_id") and not existing.get("command")
+                        and not existing.get("parent_ids") and not existing.get("layer")
+                        and normalize_initiator(existing.get("cli")) == normalize_initiator(cli)):
+                    return existing
             raise ValueError(f"节点已存在，请使用重跑：{nid}")
         ndir.mkdir(parents=True, exist_ok=True)
         now = utc_now_iso()

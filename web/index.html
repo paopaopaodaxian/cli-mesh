@@ -626,6 +626,48 @@
     .agent-view #logContent,.agent-view #promptContent { font-family:var(--font); font-size:13px; }
     .agent-view #logContent { background:#f4f3ff; border-color:#e4e1ff; color:#312c64; }
     .agent-view #promptContent.placeholder { font-style:normal; color:var(--muted); }
+    .session-board { padding:20px 24px 40px; max-width:1800px; margin:auto; }
+    .board-controller { position:relative; display:flex; align-items:center; gap:16px; min-height:66px; padding:14px 18px; border:1px solid #c7c2fd; border-radius:13px; color:#413a8b; background:linear-gradient(115deg,#f0edff,#fff 78%); box-shadow:0 3px 12px #5448c210; }
+    .board-owner { display:flex; align-items:center; gap:9px; color:var(--accent-dark); font-size:15px; }
+    .board-owner .icon { width:22px; height:22px; }
+    .board-meta,.board-done { font-size:12px; }
+    .board-controller .dispatch-track { margin:0 0 0 auto; width:clamp(70px,14%,220px); height:6px; }
+    .board-action,.group-issue { border:0; background:transparent; color:var(--accent-dark); font-size:11px; font-weight:550; white-space:nowrap; line-height:1.5; padding:5px 7px; border-radius:6px; }
+    .board-action:hover { background:var(--accent-soft); }
+    .board-action.push { margin-left:auto; }
+    .task-group { position:relative; margin:13px 0 0 37px; border:1px solid var(--line); border-radius:12px; background:#fff; box-shadow:0 2px 6px #25245905; }
+    .task-group.expanded { border-color:#cecafa; box-shadow:0 3px 12px #25245908; }
+    .task-group::before,.task-group::after { content:""; position:absolute; left:-15px; border-left:2px dashed #b6aff4; }
+    .task-group::before { top:-15px; height:42px; width:14px; border-bottom:2px dashed #b6aff4; border-bottom-left-radius:9px; }
+    .task-group:not(:last-child)::after { top:18px; bottom:-1px; }
+    .group-head,.group-toggle,.group-upstream { display:flex; align-items:center; gap:10px; min-width:0; }
+    .group-head { padding:0 12px 0 0; gap:5px; }
+    .group-toggle { flex:1; min-height:54px; padding:10px 9px 10px 14px; text-align:left; background:none; border:0; color:var(--ink); }
+    .group-toggle:hover .group-name { color:var(--accent-dark); }
+    .group-toggle>.icon { width:16px; height:16px; color:var(--muted); flex:none; }
+    .expanded .group-toggle>.icon { transform:rotate(90deg); color:var(--accent); }
+    .group-name { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-size:13px; }
+    .group-parallel { flex:none; font-size:11px; color:var(--accent-dark); background:var(--accent-soft); padding:3px 6px; border-radius:6px; }
+    .group-count { margin-left:auto; font-variant-numeric:tabular-nums; font-size:12px; color:var(--muted); }
+    .group-issue { color:#ab4309; background:#fff4de; }
+    .group-source { color:var(--muted); }
+    .group-graph { position:relative; overflow:auto; border-top:1px solid #ecebfc; background:#fafbff; border-radius:0 0 12px 12px; scrollbar-width:thin; scrollbar-color:#c9cde0 transparent; }
+    .group-upstream { padding:4px 14px; gap:5px; color:var(--muted); font-size:11px; background:#f7f8fc; }
+    .group-upstream>:not(:first-child) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
+    .group-upstream>:first-child { flex:none; }
+    .group-graph.parallel { display:grid; grid-template-columns:repeat(auto-fit, minmax(244px,1fr)); gap:12px 18px; padding:0 18px 18px; }
+    .parallel-task { position:relative; display:flex; justify-content:center; min-width:0; padding-top:30px; }
+    .parallel-task .node-card { position:relative; width:100%; max-width:350px; }
+    .parallel-task svg.edges { left:calc(50% - 6px); }
+    .task-group:not(.expanded) .group-head { background:linear-gradient(100deg,#fff,#fcfcff); border-radius:12px; }
+    .group-graph .dispatch-label { background:#fafbff; }
+    @media (max-width:1000px) {
+      .session-board { padding:14px 12px 24px; }
+      .task-group { margin-left:22px; }
+      .board-controller { gap:8px; flex-wrap:wrap; padding:10px; }
+      .group-head { flex-wrap:wrap; padding-right:6px; }
+      .group-toggle { padding-left:8px; gap:6px; }
+    }
   </style>
 </head>
 <body>
@@ -662,7 +704,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.3</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.7.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -719,7 +761,7 @@
           <button id="usageButton" class="button" type="button" disabled>Token 用量</button>
         </div>
         <button id="contextStrip" type="button" aria-haspopup="dialog" hidden></button>
-        <div class="canvas-tabs-bar">
+        <div class="canvas-tabs-bar" hidden>
           <button id="canvasTabsPrev" class="tab-scroll-btn" type="button" title="向左滚动画布" aria-label="向左滚动画布" hidden><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"></use></svg></button>
           <div id="canvasTabs" class="canvas-tabs" role="tablist" aria-label="画布切换"></div>
           <button id="canvasTabsNext" class="tab-scroll-btn" type="button" title="向右滚动画布" aria-label="向右滚动画布" hidden><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"></use></svg></button>
@@ -913,6 +955,8 @@
   </dialog>
   <script src="/agent.js"></script>
   <script src="/dispatch.js"></script>
+  <script src="/groups.js"></script>
+  <script src="/board.js"></script>
   <script src="/issues.js"></script>
   <script src="/context.js"></script>
   <script src="/usage.js"></script>
@@ -976,6 +1020,7 @@
         selectedSessionId: null,
         sessionDetail: null,
         selectedCanvasId: null,
+        grouped: true,
         canvasBySession: new Map(),
         selectedNode: null,
         nodeRuns: [],
@@ -1541,7 +1586,7 @@
           select.appendChild(element("strong", "session-title", session.title || sid));
 
           const statusRow = element("div", "session-status-row");
-          issuePanel.row(statusRow, session, sid === state.selectedSessionId ? state.selectedCanvasId : null);
+          issuePanel.row(statusRow, session, sid === state.selectedSessionId && !state.grouped ? state.selectedCanvasId : null);
           if (sid === state.selectedSessionId) selectedStatus = statusRow;
 
           const stats = element("div", "session-stats");
@@ -1549,12 +1594,13 @@
           doneStat.appendChild(icon("check"));
           doneStat.appendChild(element("span", "", `${Number(session.done_nodes) || 0}/${Number(session.total_nodes) || 0} 节点`));
           const canvasStat = element("span", "session-stat");
+          canvasStat.title = "会话画布 · 包含 " + session.canvas_count + " 张原图";
           canvasStat.appendChild(icon("layers"));
-          canvasStat.appendChild(element("span", "", `${Number(session.canvas_count) || 0} 画布`));
+          canvasStat.appendChild(element("span", "", `${session.canvas_count ? 1 : 0} 画布`));
           stats.append(doneStat, canvasStat);
           const surface = element("div", "session-surface");
           surface.append(select, statusRow, stats);
-          stats.title = "全部画布的执行完成数 / 节点总数，标记解决不增加完成数";
+          stats.title = "会话内完成节点 / 原始节点总数，含主控记录。标记解决不增加完成数";
 
           const renameBtn = element("button", "icon-button rename-button");
           renameBtn.type = "button";
@@ -1668,6 +1714,7 @@
 
       function clearWorkspace() {
         state.selectedSessionId = null;
+        els.canvasTabs.parentElement.hidden = true;
         state.sessionDetail = null;
         state.selectedCanvasId = null;
         state.renderedCanvasId = null;
@@ -1693,6 +1740,8 @@
         const changed = state.selectedSessionId !== sessionId;
         state.selectedSessionId = sessionId;
         if (changed) {
+          state.grouped = true;
+          els.canvasTabs.parentElement.hidden = true;
           monitor.reset();
           state.sessionDetail = null;
           state.selectedCanvasId = state.canvasBySession.get(sessionId) || null;
@@ -1732,6 +1781,7 @@
           const detail = await api(`/api/sessions/${encodeURIComponent(sid)}`);
           if (requestId !== detailRequestSeq || state.selectedSessionId !== sid) return false;
           state.sessionDetail = detail;
+          board.load(detail);
           const canvases = Array.isArray(detail.canvases) ? detail.canvases : [];
           const remembered = state.canvasBySession.get(sid);
           const preferred = state.selectedCanvasId || remembered;
@@ -1786,6 +1836,8 @@
       }
 
       function renderCanvasTabs(canvases = state.sessionDetail?.canvases || []) {
+        els.canvasTabs.parentElement.hidden = state.grouped || canvases.length < 2;
+        if (state.grouped) { els.canvasTabs.replaceChildren(); return; }
         const fragment = document.createDocumentFragment();
         const showOverflowControls = canvases.length > 3;
         els.canvasTabsPrev.hidden = !showOverflowControls;
@@ -1853,7 +1905,8 @@
 
       function renderCanvasSummary() {
         const session = state.sessions.find(s=>s.session_id === state.selectedSessionId);
-        if (selectedStatus && session) issuePanel.row(selectedStatus, session, state.selectedCanvasId);
+        if (selectedStatus && session) issuePanel.row(selectedStatus, session, state.grouped ? null : state.selectedCanvasId);
+        if (state.grouped && currentCanvas()) return board.summary();
         const canvas = currentCanvas();
         els.canvasSummary.replaceChildren();
         if (!canvas) {
@@ -1887,11 +1940,19 @@
           if (index) els.canvasSummary.appendChild(element("span", "summary-separator"));
           els.canvasSummary.appendChild(part);
         });
-        if (nodes.length >= 20) {
-          const tip = element("span", "phase-tip", "下一阶段可另开画布");
-          tip.title = "仅用于整理节点。可保留主会话，跨画布不能直接设置任务依赖。";
-          els.canvasSummary.appendChild(tip);
-        }
+        const back = element("button","board-action push","返回会话画布");
+        back.onclick = () => switchBoard(true);
+        els.canvasSummary.append(back);
+      }
+
+      function switchBoard(grouped, cid) {
+        closeDrawer();
+        state.grouped = grouped;
+        if (cid) state.selectedCanvasId = cid;
+        state.renderedCanvasId = null;
+        renderCanvasTabs();
+        renderCanvasSummary();
+        renderGraph();
       }
 
       function computeLayers(nodes) {
@@ -1971,48 +2032,61 @@
           els.graphViewport.replaceChildren(emptyState("暂无画布", "此对话还没有可展示的画布。", "layers"));
           return;
         }
+        if (state.grouped) {
+          board.renderBoard(state.sessionDetail, state.renderedCanvasId !== "@board");
+          state.renderedCanvasId = "@board";
+          return;
+        }
         const previousLeft = state.renderedCanvasId === canvas.canvas_id ? els.graphViewport.scrollLeft : 0;
         const previousTop = state.renderedCanvasId === canvas.canvas_id ? els.graphViewport.scrollTop : 0;
         state.renderedCanvasId = canvas.canvas_id;
-        const owner = state.sessionDetail.session.initiator;
-        const view = projectDispatch(canvas, owner);
-        const nodes = view.tasks;
+        drawGraph(canvas, projectDispatch(canvas, state.sessionDetail.session.initiator), els.graphViewport);
+        els.graphViewport.scrollLeft = previousLeft;
+        els.graphViewport.scrollTop = previousTop;
+      }
+
+      function drawGraph(canvas, view, host) {
+        const grouped = host !== els.graphViewport;
+        const nodes = [...view.tasks];
         nodes.sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.node_id).localeCompare(String(b.node_id)));
         const depths = computeLayers(nodes);
         const layerNumbers = [...new Set(depths.values())].sort((a, b) => a - b);
         const columns = new Map(layerNumbers.map((layer) => [layer, []]));
         nodes.forEach((node) => columns.get(depths.get(node.node_id)).push(node));
         const maxRows = Math.max(1, ...[...columns.values()].map((column) => column.length));
-        const viewportWidth = els.graphViewport.clientWidth || 760;
+        const viewportWidth = host.clientWidth || 760;
         const paddingX = viewportWidth < 2 * (CARD_WIDTH + GRAPH_PADDING) + COLUMN_GAP ? 16 : GRAPH_PADDING;
         const gap = Math.max(40, Math.min(COLUMN_GAP, viewportWidth - 2 * (CARD_WIDTH + paddingX)));
-        const contentWidth = CARD_WIDTH + layerNumbers.length * (CARD_WIDTH + gap) + paddingX * 2;
-        const contentHeight = maxRows * CARD_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP + GRAPH_PADDING * 2;
-        const viewportHeight = els.graphViewport.clientHeight || 500;
+        const lead = grouped ? (view.entries.length ? 82 : 18) : paddingX + CARD_WIDTH + gap;
+        const contentWidth = lead + layerNumbers.length * (CARD_WIDTH + gap) - gap + (grouped ? 18 : paddingX);
+        const contentHeight = maxRows * CARD_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP + (grouped ? 36 : GRAPH_PADDING * 2);
+        const viewportHeight = grouped ? contentHeight : els.graphViewport.clientHeight || 500;
         const stageWidth = Math.max(viewportWidth, contentWidth);
         const stageHeight = Math.max(viewportHeight, contentHeight);
-        const offsetX = paddingX + (stageWidth - contentWidth) / 2;
-        const offsetY = Math.max(GRAPH_PADDING, (stageHeight - contentHeight + GRAPH_PADDING * 2) / 2);
+        const offsetX = grouped ? 0 : paddingX + (stageWidth - contentWidth) / 2;
+        const offsetY = grouped ? 18 : Math.max(GRAPH_PADDING, (stageHeight - contentHeight + GRAPH_PADDING * 2) / 2);
         const positions = new Map();
 
         layerNumbers.forEach((layer, columnIndex) => {
           const column = columns.get(layer);
           const columnHeight = column.length * CARD_HEIGHT + Math.max(0, column.length - 1) * ROW_GAP;
-          const firstY = Math.max(offsetY, (Math.min(viewportHeight, stageHeight) - columnHeight) / 2);
+          const firstY = grouped ? offsetY : Math.max(offsetY, (Math.min(viewportHeight, stageHeight) - columnHeight) / 2);
           column.forEach((node, rowIndex) => {
             positions.set(node.node_id, {
-              x: offsetX + (columnIndex + 1) * (CARD_WIDTH + gap),
+              x: (grouped ? lead : offsetX + CARD_WIDTH + gap) + columnIndex * (CARD_WIDTH + gap),
               y: firstY + rowIndex * (CARD_HEIGHT + ROW_GAP)
             });
           });
         });
 
         const stage = element("div", "graph-stage");
-        const controller = controllerCard(canvas, view, owner);
-        const origin = {x:offsetX, y:Math.max(offsetY, (viewportHeight - CARD_HEIGHT) / 2)};
-        controller.style.left = origin.x+"px";
-        controller.style.top = origin.y+"px";
-        stage.appendChild(controller);
+        const origin = {x:grouped ? 12-CARD_WIDTH : offsetX, y:grouped ? offsetY : Math.max(offsetY, (viewportHeight - CARD_HEIGHT) / 2)};
+        if (!grouped) {
+          const controller = controllerCard(canvas, view, state.sessionDetail.session.initiator);
+          controller.style.left = origin.x+"px";
+          controller.style.top = origin.y+"px";
+          stage.appendChild(controller);
+        }
         stage.style.width = `${stageWidth}px`;
         stage.style.height = `${stageHeight}px`;
         const svg = document.createElementNS(SVG_NS, "svg");
@@ -2071,26 +2145,25 @@
 
         nodes.forEach((node) => {
           const position = positions.get(node.node_id);
-          const card = createNodeCard(node);
+          const card = createNodeCard(node, canvas.canvas_id);
           card.style.left = `${position.x}px`;
           card.style.top = `${position.y}px`;
           stage.appendChild(card);
         });
-        els.graphViewport.replaceChildren(stage);
-        els.graphViewport.scrollLeft = previousLeft;
-        els.graphViewport.scrollTop = previousTop;
+        host.replaceChildren(stage);
       }
 
-      function createNodeCard(node) {
+      function createNodeCard(node, cid) {
         const status = normalizeStatus(node.status);
         const agent = agentView(node);
         const verification = showVerification(node) ? VERIFICATION_LABELS[normalizeVerification(node)] : "";
         const kimiSession = kimiSessionInfo(node);
         const sessionSummary = kimiSession ? kimiSessionSummary(kimiSession) : "";
-        const selected = state.selectedNode?.nodeId === node.node_id && state.selectedNode?.canvasId === state.selectedCanvasId;
+        const selected = state.selectedNode?.nodeId === node.node_id && state.selectedNode?.canvasId === cid;
         const card = element("button", `node-card ${status}${selected ? " selected" : ""}${kimiSession ? " has-kimi-session" : ""}`);
         card.type = "button";
         card.dataset.nodeId = node.node_id;
+        card.dataset.canvasId = cid;
         card.style.setProperty("--cli", cliColor(node.cli));
         card.setAttribute("aria-pressed", String(selected));
         card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${sessionSummary ? `，${sessionSummary}` : ""}`);
@@ -2143,22 +2216,25 @@
         footer.appendChild(duration);
         footer.appendChild(element("span", "node-id", agent ? "子代理" : node.status === "failed" && node.exit_code ? `exit ${node.exit_code}` : node.node_id));
         card.appendChild(footer);
-        card.addEventListener("click", () => selectNode(node.node_id));
+        card.addEventListener("click", () => selectNode(node.node_id, cid));
         return card;
       }
 
       function updateNodeSelection() {
         els.graphViewport.querySelectorAll(".node-card,button.dispatch-card").forEach((card) => {
-          const selected = Boolean(state.selectedNode) && card.dataset.nodeId === state.selectedNode.nodeId;
+          const selected = Boolean(state.selectedNode) && card.dataset.nodeId === state.selectedNode.nodeId && (!card.dataset.canvasId || card.dataset.canvasId === state.selectedNode.canvasId);
           card.classList.toggle("selected", selected);
           card.setAttribute("aria-pressed", String(selected));
         });
       }
 
-      function selectNode(nodeId) {
-        const canvas = currentCanvas();
+      function selectNode(nodeId, cid = state.selectedCanvasId) {
+        const canvas = state.sessionDetail?.canvases.find(c => c.canvas_id === cid);
         const node = canvas?.nodes?.find((item) => item.node_id === nodeId);
         if (!node || !state.selectedSessionId) return;
+        state.selectedCanvasId = cid;
+        state.canvasBySession.set(state.selectedSessionId, cid);
+        if (state.grouped) board.reveal(cid, nodeId);
         runsRequestSeq += 1;
         logsRequestSeq += 1;
         state.selectedNode = { sessionId: state.selectedSessionId, canvasId: canvas.canvas_id, nodeId };
@@ -2855,6 +2931,8 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
+      const board = initBoard({element,icon,chip:statusChip,displayCli:displayCliName,draw:drawGraph,card:createNodeCard,
+        openNode:selectNode,showSource:cid=>switchBoard(false,cid),render:renderGraph});
       const issuePanel = window.initIssues({api, element, statusChip, fullTime, toast, refresh:refreshAll, show:async item=>{
         await selectSession(item.session_id);
         if (state.sessionDetail?.session?.session_id !== item.session_id) throw new Error("对话已变更，请刷新后重试");

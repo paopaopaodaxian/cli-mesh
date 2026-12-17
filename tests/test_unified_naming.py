@@ -122,7 +122,7 @@ class UnifiedNamingAndCodexSyncTests(unittest.TestCase):
         rc = cli_mesh.main(["new-canvas", "--name", "画布 #2 · CLI"])
         self.assertEqual(rc, 0)
         detail = store.get_session_detail("agy_1234567890ab")
-        self.assertEqual(len(detail["canvases"]), 2)
+        self.assertEqual([c["canvas_id"] for c in detail["canvases"]], ["main"])
 
         # Codex env
         os.environ.pop("ANTIGRAVITY_CONVERSATION_ID")
@@ -800,7 +800,7 @@ class UnifiedNamingAndCodexSyncTests(unittest.TestCase):
             # Ensure no stray sess_* was created
             all_sessions = store.list_sessions()
             self.assertEqual([s["session_id"] for s in all_sessions], [expected_sid])
-            self.assertEqual(len(store.get_session_detail(expected_sid)["canvases"]), 2)
+            self.assertEqual([c["canvas_id"] for c in store.get_session_detail(expected_sid)["canvases"]], ["main"])
 
     def test_merge_session_into_success_and_reject_running(self):
         target = store.create_or_get_session("agy_target123456", "目标会话", "Antigravity")

@@ -44,7 +44,7 @@ def _maybe_reload_core() -> bool:
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.6.3",
+    "version": "0.7.0",
 }
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -61,13 +61,13 @@ _LIST = {"type": "array", "items": {"type": "string"}}
 _BOOL = {"type": "boolean"}
 _VIEW = {"type": "string", "enum": list(control.VIEWS)}
 TOOLS: List[Dict[str, Any]] = [
-    _tool("create_canvas", "Codex/AGY 主控传当前对话 UUID 和 initiator=codex/agy。后续用返回的 session_id。",
-          "canvas_name", "session_id initiator title canvas_id root_label root_prompt root_node_id"),
+    _tool("create_canvas", "Codex/AGY 传对话 UUID、initiator，默认复用 main。后续用返回的 session_id。",
+          "", "session_id initiator title canvas_name canvas_id root_label root_prompt root_node_id"),
     _tool("dispatch_cli", "主控负责决策。auto 仅将精确的 git status --short 或 git diff --stat 交给 shell，其余给 kimi。"
           "Kimi 默认续用同对话同目录，kimi_lane 固定工作线，kimi_fresh 独立执行。"
           "并行用 background=true，依赖用 parent_ids。isolated 需干净 Git 根目录和相对 artifacts；"
           "integration 需隔离父任务、shell、prompt=:、verify_cmd，人工批准写回。默认 result，完整用 full。",
-          _IDS + " cli label prompt", "node_id cwd verify_cmd", parent_ids=_LIST, artifacts=_LIST,
+          "session_id cli label prompt", "canvas_id node_id cwd verify_cmd", parent_ids=_LIST, artifacts=_LIST,
           background=_BOOL, require_review=_BOOL, allow_overlap=_BOOL, view=_VIEW,
           kimi_lane={"type":"string","pattern":f"^{kimi_sessions.LANE_PATTERN}$"}, kimi_fresh=_BOOL,
           idle_timeout={"type":"integer","minimum":0},
@@ -112,7 +112,7 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             if not (store._session_dir(sid) / "session.json").exists():
                 inferred_title = store.lookup_client_title(sid)
 
-        canvas_name = arguments.get("canvas_name") or arguments.get("name") or "未命名画布"
+        canvas_name = arguments.get("canvas_name") or arguments.get("name") or ""
         session_title = (
             inferred_title
             if inferred_title
@@ -123,25 +123,21 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             title=session_title,
             initiator=initiator,
         )
-        canvas = store.create_canvas(
-            session_id=session["session_id"],
-            name=canvas_name,
-            canvas_id=arguments.get("canvas_id"),
-        )
+        canvas = store.open_board(session, canvas_name, arguments.get("canvas_id"))
         result: Dict[str, Any] = {"session": session, "canvas": canvas}
         if arguments.get("root_label"):
             root_node = store.create_node(
                 session_id=session["session_id"],
                 canvas_id=canvas["canvas_id"],
                 parent_ids=[],
-                cli=store.normalize_initiator(initiator),
+                cli=session["initiator"],
                 label=arguments["root_label"],
                 prompt=arguments.get("root_prompt") or "",
                 command="",
                 cwd="",
                 layer=0,
                 status="done",
-                node_id=arguments.get("root_node_id") or "root",
+                node_id=arguments.get("root_node_id") or "root", reuse_root=canvas["canvas_id"] == "main",
             )
             result["root_node"] = control.receipt(root_node, "compact")
         return result
@@ -157,7 +153,7 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             raise ValueError("max_retries must be an integer between 0 and 2")
         node = runner.run_node(
             session_id=arguments["session_id"],
-            canvas_id=arguments["canvas_id"],
+            canvas_id=store.dispatch_canvas_id(arguments["session_id"], arguments.get("canvas_id")),
             cli=control.route(arguments["cli"], arguments["prompt"]),
             label=arguments["label"],
             prompt=arguments["prompt"],
