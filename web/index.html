@@ -747,7 +747,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.8.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.9.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -1021,6 +1021,7 @@
       const CLI_COLORS = {
         antigravity: "#0ea5e9",
         Antigravity: "#0ea5e9",
+        deepseek: "#2563eb",
         kimi: "#6366f1",
         Kimi: "#6366f1",
         codex: "#10b981",
@@ -1041,6 +1042,7 @@
         antigravity: "Antigravity",
         agy: "Antigravity",
         codex: "Codex",
+        deepseek: "DeepSeek",
         kimi: "Kimi",
         kimicli: "Kimi",
         kimicode: "Kimi",
@@ -2246,7 +2248,7 @@
         else if (node.cli?.toLowerCase() === "shell" && node.exit_code != null) {
           meta.appendChild(element("span", "node-attempt", "退出码 " + node.exit_code));
         }
-        meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : `第 ${attemptNumber(node)} 次`));
+        meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : node.fallback_from ? "Kimi 接手" : `第 ${attemptNumber(node)} 次`));
         if (maxRetries(node)) meta.appendChild(element("span", "node-retry", `重试 ${retryIndex(node)}/${maxRetries(node)}`));
         card.appendChild(meta);
         if (kimiSession) {
@@ -2339,7 +2341,7 @@
         if (signature !== state.runOptionsSignature) {
           const fragment = document.createDocumentFragment();
           entries.forEach(({ key, run }, index) => {
-            const option = element("option", "", `${index === 0 ? "当前轮" : "历史"} · 第 ${attemptNumber(run)} 次 · ${STATUS_LABELS[normalizeStatus(run.status)]}${run.run_id ? "" : " · 无 Run ID"}`);
+            const option = element("option", "", `${index === 0 ? "当前轮" : "历史"} · 第 ${attemptNumber(run)} 次 · ${displayCliName(run.cli)} · ${STATUS_LABELS[normalizeStatus(run.status)]}${run.run_id ? "" : " · 无 Run ID"}`);
             option.value = key;
             option.title = `${run.run_id || "旧数据未记录 Run ID"} · ${fullTime(run.started_at)}`;
             fragment.appendChild(option);
@@ -2482,14 +2484,16 @@
         els.drawerKimiSession.hidden = !kimiSession;
         els.drawerKimiSessionValue.textContent = kimiSession ? `${kimiSessionSummary(kimiSession)} · ID ${shortKimiSessionId(kimiSession.id)}` : "";
         els.drawerKimiSessionValue.title = kimiSession?.id || "";
-        els.drawerKimiSessionReason.hidden = !kimiSession?.reason;
-        els.drawerKimiSessionReason.textContent = kimiSession?.reason ? `原因：${kimiSession.reason}` : "";
-        els.drawerKimiSessionReason.title = kimiSession?.reason || "";
+        const transferReason = node.fallback_from ? node.fallback_reason : "";
+        els.drawerKimiSessionReason.hidden = !kimiSession?.reason && !transferReason;
+        els.drawerKimiSessionReason.textContent = transferReason ? `接手原因：${transferReason}` : kimiSession?.reason ? `原因：${kimiSession.reason}` : "";
+        els.drawerKimiSessionReason.title = transferReason || kimiSession?.reason || "";
         els.drawerDuration.textContent = formatDuration(node.duration_sec, node);
         els.drawerExitCode.textContent = node.exit_code === null || node.exit_code === undefined ? "—" : String(node.exit_code);
         els.drawerStartedAt.textContent = fullTime(node.started_at);
         els.drawerEndedAt.textContent = fullTime(node.ended_at);
-        els.drawerAttempt.textContent = `第 ${attemptNumber(node)} 次` + (maxRetries(node) ? ` · 重试 ${retryIndex(node)}/${maxRetries(node)}` : "");
+        els.drawerAttempt.title = node.fallback_reason || "";
+        els.drawerAttempt.textContent = (node.fallback_from ? "DeepSeek → Kimi · " : "") + `第 ${attemptNumber(node)} 次` + (maxRetries(node) ? ` · 重试 ${retryIndex(node)}/${maxRetries(node)}` : "");
         els.drawerVerifyExitCode.textContent = node.verify_exit_code === null || node.verify_exit_code === undefined ? "—" : String(node.verify_exit_code);
         els.drawerRunId.textContent = String(node.run_id || "").trim() || "—";
         els.drawerRunId.title = String(node.run_id || "").trim();

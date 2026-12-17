@@ -71,7 +71,7 @@ class KimiFlow(unittest.TestCase):
         seen = set()
         for sid in (self.sid, "agy_demo", "codex_other"):
             one = self.job("one", sid=sid)
-            two = self.job("two", sid=sid, cid="b", cli="auto")
+            two = self.job("two", sid=sid, cid="b", cli="kimi")
             self.assertNotEqual(one["run_id"],two["run_id"])
             first,second = [n["kimi_session"] for n in (one,two)]
             self.assertEqual((second["id"],second["turn"],second["mode"]), (first["id"],2,"reused"))

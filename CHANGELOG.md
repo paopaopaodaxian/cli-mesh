@@ -1,5 +1,16 @@
 # CLI Mesh 版本记录
 
+## v0.9.0 · DeepSeek 优先，Kimi 接手
+
+**升级时请先确认任务可以交给哪些执行端。** 以前 `cli=auto` 将普通任务交给 Kimi。现在省略 `cli` 或传 `auto` 会先用 DeepSeek，未完成时 Kimi 独立接手一次。只想用 Kimi 或需要续接 Kimi 会话，请明确指定 `cli=kimi`。只想用 DeepSeek，请指定 `cli=deepseek`。
+
+- Codex 和 Antigravity 继续负责拆解与最终验收。普通派发支持 DeepSeek Harness，两个精确匹配的 Git 查询仍走 Shell。
+- 超时、执行失败、明确报告未完成、缺少有效结果或未通过产物和命令检查时，在同一节点转交。等待审核和上游阻塞不会触发转交。
+- 画布标出「Kimi 接手」。点开节点查看原因、每次尝试的日志和用量。两端可能分别计费，画布和路由本身不发起额外模型请求。
+- [项目首页](README.md) 增加按现有工具选用的说明。[手册](docs/manual.md#默认派发与接手) 给出旧会话排查、安装缺失和手动固定执行方的处理方法。
+
+升级前等在途任务结束，检查本地改动，再在干净的主分支运行 `git pull --ff-only`。重新启动观测台。如果客户端仍显示旧工具参数，重连 `cli-mesh`。从原对话继续派发时，明确要求使用 `cli=auto` 即可。
+
 ## v0.8.0 · 横向会话画布
 
 从 [v0.5.0](https://github.com/paopaopaodaxian/cli-mesh/releases/tag/v0.5.0) 升级后，Codex 和 Antigravity（AGY）可以在一张横向画布上查看整段对话。任务多了就折叠，遇到异常直接跳到对应节点，需要换对话时再生成交接摘要。

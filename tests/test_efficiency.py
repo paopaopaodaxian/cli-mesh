@@ -63,7 +63,7 @@ class EfficiencyTests(unittest.TestCase):
 
     def test_route_allows_only_exact_local_commands(self):
         self.assertEqual(control.route("auto", "git diff --stat"), "shell")
-        self.assertEqual(control.route("auto", "git diff --stat && echo extra"), "kimi")
+        self.assertEqual(control.route("auto", "git diff --stat && echo extra"), "deepseek")
         self.assertEqual(control.route("codex", "git diff --stat"), "codex")
 
     def test_kimi_usage_validates_session_and_counts_cache_once(self):

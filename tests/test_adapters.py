@@ -8,7 +8,7 @@ from core.runner import load_adapters
 
 
 ADAPTERS_PATH = Path(__file__).resolve().parents[1] / "config" / "adapters.json"
-EXPECTED_ADAPTERS = {"kimi", "codex", "claude", "qwen", "gemini", "shell"}
+EXPECTED_ADAPTERS = {"deepseek", "kimi", "codex", "claude", "qwen", "gemini", "shell"}
 REQUIRED_FIELDS = {"name", "color", "cmd", "default_timeout"}
 
 
@@ -16,7 +16,7 @@ class AdapterConfigTests(unittest.TestCase):
     def setUp(self):
         self.config = json.loads(ADAPTERS_PATH.read_text(encoding="utf-8"))
 
-    def test_config_is_valid_and_contains_all_six_adapters(self):
+    def test_config_is_valid_and_contains_all_seven_adapters(self):
         self.assertIsInstance(self.config, dict)
         self.assertIn("adapters", self.config)
         self.assertIsInstance(self.config["adapters"], dict)
@@ -44,7 +44,7 @@ class AdapterConfigTests(unittest.TestCase):
             with self.subTest(adapter=adapter_id):
                 self.assertIn("{prompt}", spec["cmd"])
 
-    def test_load_adapters_loads_all_six_configured_adapters(self):
+    def test_load_adapters_loads_all_seven_configured_adapters(self):
         with patch.dict(os.environ, {"CLI_MESH_ADAPTERS": str(ADAPTERS_PATH)}):
             loaded = load_adapters()
 

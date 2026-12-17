@@ -15,6 +15,8 @@ _CORE_DIR = Path(__file__).resolve().parent
 _WATCHED_CORE_FILES: Dict[str, Path] = {
     "store": _CORE_DIR / "store.py",
     "runner": _CORE_DIR / "runner.py",
+    **{name: _CORE_DIR / (name + ".py") for name in
+       ("brief", "control", "execution", "scheduler", "deepseek", "mcp_server")},
 }
 
 
@@ -32,19 +34,23 @@ _CORE_MTIMES: Dict[str, int] = _snapshot_core_mtimes()
 
 
 def _maybe_reload_core() -> bool:
-    """Reload core.store and core.runner when either file's mtime changes."""
+    """Refresh the dispatcher between requests, never during a running job."""
     global store, runner, _CORE_MTIMES
     current = _snapshot_core_mtimes()
     if current == _CORE_MTIMES:
         return False
     store = importlib.reload(store)
     runner = importlib.reload(runner)
+    for name in ("brief", "control", "deepseek", "execution", "scheduler", "mcp_server"):
+        module = sys.modules.get(f"{__package__}.{name}")
+        if module and current[name] != _CORE_MTIMES.get(name):
+            importlib.reload(module)
     _CORE_MTIMES = current
     return True
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.7.0",
+    "version": "0.9.0",
 }
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -63,11 +69,11 @@ _VIEW = {"type": "string", "enum": list(control.VIEWS)}
 TOOLS: List[Dict[str, Any]] = [
     _tool("create_canvas", "Codex/AGY 传对话 UUID、initiator，默认复用 main。后续用返回的 session_id。",
           "", "session_id initiator title canvas_name canvas_id root_label root_prompt root_node_id"),
-    _tool("dispatch_cli", "主控负责决策。auto 仅将精确的 git status --short 或 git diff --stat 交给 shell，其余给 kimi。"
+    _tool("dispatch_cli", "默认 cli=auto，普通任务先 DeepSeek，失败由 Kimi 接手一次。仅精确的 git status --short 和 git diff --stat 走 Shell。显式指定模型则固定。"
           "Kimi 默认续用同对话同目录，kimi_lane 固定工作线，kimi_fresh 独立执行。"
           "并行用 background=true，依赖用 parent_ids。isolated 需干净 Git 根目录和相对 artifacts；"
           "integration 需隔离父任务、shell、prompt=:、verify_cmd，人工批准写回。默认 result，完整用 full。",
-          "session_id cli label prompt", "canvas_id node_id cwd verify_cmd", parent_ids=_LIST, artifacts=_LIST,
+          "session_id label prompt", "cli canvas_id node_id cwd verify_cmd", parent_ids=_LIST, artifacts=_LIST,
           background=_BOOL, require_review=_BOOL, allow_overlap=_BOOL, view=_VIEW,
           kimi_lane={"type":"string","pattern":f"^{kimi_sessions.LANE_PATTERN}$"}, kimi_fresh=_BOOL,
           idle_timeout={"type":"integer","minimum":0},
@@ -154,7 +160,7 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         node = runner.run_node(
             session_id=arguments["session_id"],
             canvas_id=store.dispatch_canvas_id(arguments["session_id"], arguments.get("canvas_id")),
-            cli=control.route(arguments["cli"], arguments["prompt"]),
+            cli=arguments.get("cli", "auto"),
             label=arguments["label"],
             prompt=arguments["prompt"],
             parent_ids=arguments.get("parent_ids"),

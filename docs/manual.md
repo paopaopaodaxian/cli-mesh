@@ -13,13 +13,38 @@
 - 「跟随执行」默认定位最新开始运行的任务。手动平移、缩放、展开折叠或查看节点会暂停跟随，再点「跟随执行」可恢复。点「定位异常」自动展开对应组并打开异常节点，关闭详情后再次点击可查看下一项。
 - 主控进度只计执行任务，节点总数也包括原图中的真实主控。历史记录、日志、异常、审批、重跑和 Token 统计仍按原来的会话、画布和节点 ID 定位。手动创建的独立画布与原生子代理的同步记录均保留。
 
+## 默认派发与接手
+
+命令行省略 `--cli` 或 MCP 省略 `cli` 时使用 `auto`。普通任务先交给 DeepSeek。仅完整匹配 `git status --short` 或 `git diff --stat` 时直接调用 Shell。需要固定执行方时明确传 `deepseek`、`kimi` 或其他适配器名。Kimi 会话选项只用于明确指定 Kimi 的任务。
+
+- DeepSeek 使用本机配置的 `dsh headless --json`。每次启动独立会话，模型、服务地址和凭据留在 DSH 配置里。支持逐步用量统计，未能核实完整用量时显示估算。运行时只记录工具名称和最终回答，不保存工具原始参数或思考事件。
+- DeepSeek 执行报错、超时、没有有效最终结果、明确返回 `CLI_MESH_UNFINISHED` 前缀、声明的产物未通过检查或验收命令失败时，Kimi 在同一节点独立接手一次。默认不额外重试。显式设置的 `max_retries` 先用于 DeepSeek，超时直接转交。两次执行分别保留历史、日志和用量。手动重跑自动任务仍从 DeepSeek 开始。
+- 共享目录会保留第一轮的改动，Kimi 可补齐剩余文件。隔离模式从原基线重新创建副本。等待审核、依赖阻塞、工作区准备失败不会触发换模型。Kimi 仍未通过时由主控处理。已发起外部操作的任务请固定执行方并由主控核对结果，避免重复执行。
+- 声明 `artifacts` 和 `verify_cmd` 可让系统核实交付。模型回复成功但内容不符合业务要求时，主控仍需独立验收，必要时指定 `cli=kimi` 带上差异补做。
+
+### 为什么 AGY 仍显示 Gemini，节点又显示 Kimi？
+
+AGY 底部的模型负责当前对话。CLI Mesh 只选择派发任务的执行端。先检查这次 `dispatch_cli` 的参数，再看节点的运行历史。
+
+| 看到的记录 | 含义 | 下一步 |
+| --- | --- | --- |
+| `requested_cli=kimi`，第一轮就是 Kimi | 主控指定了 Kimi | 想走自动路由，在原对话明确要求后续用 `cli=auto`，去掉 `kimi_lane` 和 `kimi_fresh` |
+| `requested_cli=auto`，先 DeepSeek，后显示「Kimi 接手」 | 自动转交已发生 | 打开节点看转交原因和各轮日志，无需重复派发 |
+| 已传 `auto`，新任务仍只有 Kimi，缺少上述路由信息 | 可能还在用旧版服务 | 核对 MCP 指向的项目路径。等运行中的任务结束后，重连 `cli-mesh` 并刷新工具列表 |
+
+从 v0.8.0 原地升级时，已有 MCP 进程支持在后续工具调用时重载路由。若客户端缓存旧参数说明，先重连这一项 MCP 服务。刷新观测台只更新网页。已有任务不会中途换执行方。
+
+### 只有一个执行端怎么办？
+
+只装 Kimi 就固定 `cli=kimi`。使用 `auto` 仍会先尝试启动 `dsh`，找不到命令会留下退出码 127 的记录，再转给 Kimi。只装 DeepSeek 就固定 `cli=deepseek`，失败时交回主控处理。固定执行方也适用于限制数据流向的任务。自动转交会把原任务和失败原因交给 Kimi，可能产生第二次模型费用，不会继承 DeepSeek 的完整对话。
+
 ## 主控与任务派发
 
 会话画布左端显示主控、直接派发数和执行任务的完成进度。进入原图后，左侧主控卡展示该图的目标和进度。紫色虚线从主控指向入口任务，实线连接有先后依赖的任务。例如主控并行派给 Kimi 两项工作，再由 Shell 汇总验收，画布会显示 2 条派发、2 条依赖和 3 项执行任务。
 
 有主控记录时可点组头「主控记录」或原图中的主控卡查看。没有记录时，原图主控卡会注明「按会话归属展示」，只根据发起方和现有任务关系绘制，不会创建节点、发起模型调用或修改历史数据。空画布显示「待派发」。顶部节点数保留原有统计，包含真实主控记录。卡片进度只统计执行任务。
 
-服务更新后，点击「刷新新版」或手动刷新即可看到会话画布。已有的 MCP 连接需要重连，才能使用新版的默认派发参数。
+服务更新后，点击「刷新新版」或手动刷新即可看到会话画布。若主控仍使用旧参数，请参考[升级排查](#默认派发与接手)。
 
 ## 子代理与验收
 
@@ -49,7 +74,7 @@ Codex 子代理收到派发回执时显示「已派发」，进度消息对应�
 
 ## 0.5 · Kimi 接着上次的任务做
 
-Codex 和 Antigravity（AGY）派发相关任务时，默认按主控对话和工作目录续用 Kimi 会话。每次派发仍有自己的节点、日志、用量和验收结果。在卡片上看工作线和轮次，点开可查看会话 ID 与选择原因。
+Codex 和 Antigravity（AGY）明确指定 `cli=kimi` 时，默认按主控对话和工作目录续用 Kimi 会话。每次派发仍有自己的节点、日志、用量和验收结果。在卡片上看工作线和轮次，点开可查看会话 ID 与选择原因。
 
 并行任务可自动分开，也可以指定 `--kimi-lane ui` 或 `--kimi-lane backend`。独立检查使用 `--kimi-fresh`。跨画布也能续接，同一对话同一目录下不希望混用的任务请显式分开。升级后刷新观测台，并让两个客户端重新连接 CLI Mesh MCP 以加载新参数。
 
@@ -67,7 +92,7 @@ Codex 和 Antigravity（AGY）可以分别担任主控，负责拆分、决策�
 
 当前版本在 macOS 上验收，建议使用 Python 3.11 或更新版本。Git 隔离模式需要安装 Git。在项目根目录运行 `python3 cli_mesh.py serve`，打开 [本机观测台](http://127.0.0.1:3721)。也可以双击根目录里的 `CLI Mesh.app`，请将它和项目文件放在一起。
 
-Kimi 优先使用 PATH 中的 `kimi`，找不到时尝试 `~/.kimi-code/bin/kimi`。如需自定义适配器，可复制 `config/adapters.json` 为 `config/adapters.local.json`，将环境变量 `CLI_MESH_ADAPTERS` 指向副本的绝对路径。
+按需安装并登录 DeepSeek Harness 或 Kimi CLI。优先使用 PATH 中的 `dsh` 和 `kimi`，找不到时分别尝试 `~/.local/bin/dsh` 和 `~/.kimi-code/bin/kimi`。如需自定义适配器，可复制 `config/adapters.json` 为 `config/adapters.local.json`，将环境变量 `CLI_MESH_ADAPTERS` 指向副本的绝对路径。
 
 只运行可信任务。部分适配器默认允许自动执行命令，请在使用前检查配置。不要把观测台暴露到公网。运行数据默认在 `~/.cli-mesh`，请勿将日志、对话或登录凭据提交到仓库。
 
@@ -130,7 +155,13 @@ python3 cli_mesh.py record-node \
 
 新建画布时传入 `--root-label "主控：拆解与汇总"`，也可以直接创建名为 `root` 的根节点。
 
-### 派发 Kimi / Codex / Shell 任务
+### 自动派发或指定执行端
+
+下面第一条省略 `--cli`，会用 DeepSeek 阅读文件，未完成时由 Kimi 接手一次。其他示例分别固定 Kimi、Codex 和 Shell。请只运行已配置且允许访问当前目录的执行端。
+
+```bash
+python3 cli_mesh.py run --session-id demo --canvas-id main --cwd "$PWD" --label "核对契约" --prompt "只读 CONTRACT.md，列出派发任务可用的参数。"
+```
 
 ```bash
 python3 cli_mesh.py run \
@@ -335,7 +366,7 @@ python3 cli_mesh.py run \
 
 ## MCP Server 接入
 
-CLI Mesh 0.8.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+CLI Mesh 0.9.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
 
 只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
 

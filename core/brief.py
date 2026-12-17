@@ -13,7 +13,7 @@ def node(meta, *, result=False):
     meta = meta if isinstance(meta, dict) else {}
     out, truncated = {}, False
     fields = ("node_id", "run_id", "label", "cli", "status", "verification",
-              "attempt", "exit_code", "reason", "parent_ids")
+              "attempt", "exit_code", "reason", "parent_ids", "fallback_from", "fallback_reason")
     for key in fields:
         value = meta.get(key)
         if isinstance(value, str):

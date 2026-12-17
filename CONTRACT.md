@@ -1,6 +1,6 @@
-# CLI Mesh 0.8.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.9.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.8.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.9.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -262,7 +262,7 @@ $CLI_MESH_HOME/
 
 - `cmd` 支持字符串数组（逐元素替换 `{prompt}` 与 `{cwd}`，避免 Shell 拼接）或单个 Shell 命令模板字符串。
 - `default_timeout` 和 `default_idle_timeout` 分别提供总超时与无输出空闲超时的默认值，可由 CLI 参数覆盖；`0` 关闭对应超时。
-- 内置回退配置包含 `kimi`、`codex`、`shell`，其总超时默认值依次为 `1200`、`1200`、`600` 秒，空闲超时默认值依次为 `180`、`180`、`120` 秒。
+- 内置回退配置包含 `deepseek`、`kimi`、`codex`、`shell`，总超时依次为 `1200`、`1200`、`1200`、`600` 秒，空闲超时依次为 `360`、`180`、`180`、`120` 秒。仓库适配表将 Kimi 和 Codex 的空闲超时设为 `360` 秒。
 - 当前项目的 `config/adapters.json` 可覆盖内置值并增加其他适配器。以 `GET /api/adapters` 返回的实际生效配置为准；返回适配器还可能带有界面展示字段，如 `display_badges`。
 
 ---
@@ -338,7 +338,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -606,7 +606,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.7.0`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.9.0`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
@@ -625,7 +625,7 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 | --- | --- | --- | --- |
 | `session_id` | string | 必填 | 对话 ID。 |
 | `canvas_id` | string | Codex / AGY 默认 main | 其他发起方必填。 |
-| `cli` | string | 必填 | 适配器名称，如 `kimi`、`codex`、`shell`。 |
+| `cli` | string | 可选 | 默认 `auto`，显式指定 `deepseek`、`kimi`、`codex`、`shell` 等时固定执行方。 |
 | `label` | string | 必填 | 节点展示名称。 |
 | `prompt` | string | 必填 | 提示词或 Shell 命令。 |
 | `parent_ids` | string[] | 可选 | 同一画布内已经存在的父节点 ID。 |
@@ -640,7 +640,7 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 | `allow_overlap` | boolean | 默认 `false` | 允许与运行中节点并行修改同一声明文件。 |
 | `node_id` | string | 可选 | 指定节点 ID。 |
 
-派发默认返回 `view=result` 的精简回执。传 `compact` 仅取状态，传 `full` 恢复完整节点。可用 `cli=auto` 自动选择适配器，仅两个精确匹配的 Git 查询命令会交给 Shell，其他任务给 Kimi。
+派发默认返回 `view=result` 的精简回执。传 `compact` 仅取状态，传 `full` 恢复完整节点。可用 `cli=auto` 自动选择适配器，仅两个精确匹配的 Git 查询命令会交给 Shell，其他任务默认先由 DeepSeek 执行。执行失败或未通过验收时，同一节点归档首轮并由 Kimi 独立接手一次。节点保留 `requested_cli`，各轮 `cli` 记录实际执行方，转交后增加 `fallback_from` 和 `fallback_reason`。阻塞和待审核状态不转交。详见[默认派发与接手](docs/manual.md#默认派发与接手)。
 
 ### 6.3 `get_canvas_status`
 

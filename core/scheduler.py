@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 
-from . import execution, history, kimi_sessions, runner, store, workspace
+from . import control, execution, history, kimi_sessions, runner, store, workspace
 
 
 def _lock():
@@ -136,6 +136,8 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
                 spec['timeout'] = timeout
             if idle_timeout is not None:
                 spec['idle_timeout'] = idle_timeout
+        requested = (prev.get("requested_cli") or prev["cli"]) if rerun else spec["cli"]
+        spec["cli"] = control.route(requested, spec["prompt"])
         kimi_sessions.validate(spec)
         if not isinstance(spec.get('allow_overlap'), bool):
             raise ValueError('allow_overlap 必须为布尔值')
@@ -173,7 +175,8 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
                               **{k: spec[k] for k in ('cli', 'prompt', 'label', 'parent_ids',
                                                       'cwd', 'artifacts', 'layer')})
         fields = _attempt(attempt, os.getpid())
-        fields.update(command=command, retry_index=0, **{k: spec[k] for k in (
+        fields.update(cli=spec["cli"], requested_cli=requested, fallback_from=None,
+                      fallback_reason=None, initial_hashes=None, command=command, retry_index=0, **{k: spec[k] for k in (
             'timeout', 'idle_timeout', 'verify_cmd', 'max_retries', 'allow_overlap',
             'workspace_mode', 'require_review', 'base_sha', 'base_ref', 'kimi_lane', 'kimi_fresh')})
         if reason:
@@ -252,8 +255,14 @@ def work(key, run_id, on_log=None, inline=False):
                 meta, parents, lane = meta
                 result = execution.execute(key, meta, on_log, parents, lane)
                 with _lock():
-                    if (result['status'] in ('done', 'review') or result['timed_out']
-                            or meta['retry_index'] >= meta['max_retries']):
+                    # Only executed attempts can be handed over. Never route around
+                    # a review, a dependency, or a workspace/adapter preflight failure.
+                    failed = result["status"] == "failed"
+                    retry = (failed and not result["timed_out"] and not meta.get("fallback_from")
+                             and meta["retry_index"] < meta["max_retries"])
+                    fallback = (failed and not retry and meta.get("requested_cli") == "auto"
+                                and meta["cli"] == "deepseek" and result["exit_code"] is not None)
+                    if not retry and not fallback:
                         done = store.update_node(*key, **result)
                         if lane and done["status"] == "done":
                             try:
@@ -266,7 +275,14 @@ def work(key, run_id, on_log=None, inline=False):
                     history.archive(*key, result=result)
                     store.clear_log(*key)
                     fields = _attempt(meta['attempt'] + 1, os.getpid())
-                    fields.update(retry_index=meta['retry_index'] + 1, reason='等待重试')
+                    if fallback:
+                        command = runner.build_command("kimi", meta["prompt"], meta["cwd"])[2]
+                        fields.update(cli="kimi", command=command, fallback_from="deepseek",
+                                      fallback_reason=result["reason"][:240], reason="等待 Kimi 接手")
+                    else:
+                        fields.update(retry_index=meta["retry_index"] + 1, reason="等待重试")
+                    if result.get("initial_hashes") is not None:
+                        fields["initial_hashes"] = result["initial_hashes"]
                     run_id = fields['run_id']
                     store.update_node(*key, **fields)
     except Exception as exc:

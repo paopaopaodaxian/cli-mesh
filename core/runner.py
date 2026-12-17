@@ -16,9 +16,29 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from . import store
 
+# Older, already connected MCP clients only watch runner.py and store.py.
+# On a live upgrade refresh their dispatch handler before it resolves "auto".
+if "run_node" in globals():
+    import importlib
+    import sys
+
+    _server = sys.modules.get(f"{__package__}.mcp_server")
+    if _server and "control" not in _server._WATCHED_CORE_FILES:
+        for _name in ("brief", "control", "execution", "scheduler", "mcp_server"):
+            _mod = sys.modules.get(f"{__package__}.{_name}")
+            if _mod is not None:
+                importlib.reload(_mod)
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_ADAPTERS: Dict[str, Dict[str, Any]] = {
+    "deepseek": {
+        "name": "DeepSeek",
+        "color": "#2563eb",
+        "cmd": ["dsh", "headless", "--json", "--", "{prompt}"],
+        "default_timeout": 1200,
+        "default_idle_timeout": 360,
+    },
     "kimi": {
         "name": "Kimi Code",
         "color": "#6366f1",
@@ -149,8 +169,9 @@ def build_command(
 
     if isinstance(template, list):
         argv = [_subst(str(part)) for part in template]
-        if cli == "kimi" and argv and argv[0] == "kimi" and not shutil.which("kimi"):
-            local = Path.home() / ".kimi-code/bin/kimi"
+        local_bins = {"kimi": ".kimi-code/bin/kimi", "dsh": ".local/bin/dsh"}
+        if argv and (cli, argv[0]) in (("kimi", "kimi"), ("deepseek", "dsh")) and not shutil.which(argv[0]):
+            local = Path.home() / local_bins[argv[0]]
             if local.is_file() and os.access(local, os.X_OK):
                 argv[0] = str(local)
         display = " ".join(shlex.quote(a) for a in argv)
@@ -204,6 +225,7 @@ def _run_process(
     on_log: Optional[Callable[[str], None]] = None,
     artifacts: Optional[List[str]] = None,
     env: Optional[Dict[str,str]] = None,
+    filter_line: Optional[Callable[[str], Optional[str]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     last_activity = t0
@@ -308,6 +330,10 @@ def _run_process(
             with activity_lock:
                 last_activity = time.monotonic()
             line = raw_line.rstrip("\r\n")
+            if filter_line:
+                line = filter_line(line)
+                if line is None:
+                    continue
             store.append_log(session_id, canvas_id, node_id, line)
             if on_log is not None:
                 try:

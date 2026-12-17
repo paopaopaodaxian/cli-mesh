@@ -1,5 +1,12 @@
 {
   "adapters": {
+    "deepseek": {
+      "name": "DeepSeek",
+      "color": "#2563eb",
+      "cmd": ["dsh", "headless", "--json", "--", "{prompt}"],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
     "kimi": {
       "name": "Kimi Code",
       "color": "#6366f1",

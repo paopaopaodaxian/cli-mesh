@@ -95,7 +95,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     node = runner.run_node(
         session_id=args.session_id,
         canvas_id=store.dispatch_canvas_id(args.session_id, args.canvas_id),
-        cli=control.route(args.cli, args.prompt),
+        cli=args.cli,
         label=args.label or args.cli,
         prompt=args.prompt,
         parent_ids=parent_ids,
@@ -241,7 +241,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run = sub.add_parser("run", help="Run an external CLI adapter and record output")
     p_run.add_argument("--session-id", required=True)
     p_run.add_argument("--canvas-id", help="Codex/AGY default: main")
-    p_run.add_argument("--cli", required=True, help="Adapter key (e.g. kimi, codex, shell)")
+    p_run.add_argument("--cli", default="auto", help="auto (default): DeepSeek then Kimi, or pin deepseek/kimi/codex/shell")
     p_run.add_argument("--label", default="", help="Display label for the node")
     p_run.add_argument("--prompt", required=True, help="Prompt or shell command")
     p_run.add_argument("--parent", action="append", default=[], help="Parent node ID(s), comma-separated")

@@ -17,7 +17,7 @@ def route(cli, prompt):
         raise ValueError("prompt 必须是字符串")
     if cli != "auto":
         return cli
-    return "shell" if prompt in LOCAL else "kimi"
+    return "shell" if prompt in LOCAL else "deepseek"
 
 
 def view_of(args, default="compact", *, usage=False):
