@@ -235,7 +235,7 @@
     .verification-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 7px; border-radius: 999px; color: var(--muted); background: #f0f2f6; font-size: 10px; font-weight: 650; white-space: nowrap; }
     .verification-badge.pending { color: var(--amber); background: var(--amber-soft); }
     .verification-badge.artifacts_checked { color: var(--blue); background: var(--blue-soft); }
-    .verification-badge.passed { color: var(--green); background: var(--green-soft); }
+    .verification-badge.rechecked, .verification-badge.passed { color: var(--green); background: var(--green-soft); }
     .verification-badge.failed { color: var(--red); background: var(--red-soft); }
 
     .canvas-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
@@ -388,7 +388,7 @@
     .verification-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #475467; font-size: 11px; font-weight: 700; }
     .verification-detail { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
     .verification-summary[data-verification="failed"] { border-color: #f0c4c8; background: var(--red-soft); }
-    .verification-summary[data-verification="passed"] { border-color: #cceade; background: var(--green-soft); }
+    .verification-summary[data-verification="rechecked"], .verification-summary[data-verification="passed"] { border-color: #cceade; background: var(--green-soft); }
     .detail-section { padding: 18px 0; border-top: 1px solid var(--line); }
     .section-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
     .section-heading .icon { width: 14px; height: 14px; color: var(--faint); }
@@ -527,6 +527,12 @@
     #usageTitle { font-size:15px; margin:0; flex:1; }
     #usageBody { margin:4px 10px 14px; overflow-wrap:anywhere; }
     #usageBody > p { padding:15px; font-size:13px; }
+    #recheckPanel { margin:12px 0; padding:12px; color:#754815; border:1px solid #f7d49b; background:#fff9ef; border-radius:9px; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+    #recheckPanel.recheck-ok { color:#085d47; border-color:#baebd7; background:#f0fbf6; }
+    #recheckPanel .found-path { color:#4840ae; }
+    #recheckPanel :is(select,textarea) { width:100%; margin:6px 0; padding:6px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+    #recheckPanel button { margin:6px 6px 0 0; }
+    #recheckPanel summary { cursor:pointer; }
     #drawerUsage { margin:10px 0; padding:10px 12px; font-size:12px; background:#f4f4ff; border-radius:8px; color:#4840ae; overflow-wrap:anywhere; }
   </style>
 </head>
@@ -564,7 +570,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.5</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.5.1</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -651,6 +657,7 @@
           <p id="historyNote" class="history-note" hidden>正在查看历史轮次，元数据与日志均来自该轮；仅当前轮可重跑。</p>
         </div>
         <div id="drawerReason" class="drawer-reason" hidden></div>
+        <div id="recheckPanel" hidden></div>
         <div id="decisionRecord" hidden></div>
         <div id="drawerUsage" hidden></div>
         <div id="delivery" hidden></div>
@@ -782,6 +789,7 @@
   </dialog>
   <script src="/usage.js"></script>
   <script src="/delivery.js"></script>
+  <script src="/recheck.js"></script>
   <script src="/review.js"></script>
   <script>
     (() => {
@@ -790,7 +798,7 @@
       const API_ROOT = window.location.protocol === "file:" ? "http://127.0.0.1:3721" : "";
       const CURRENT_RUN = "__current__";
       const STATUS_LABELS = { review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
-      const VERIFICATION_LABELS = { pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
+      const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
       const KIMI_SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
       const CLI_COLORS = {
         antigravity: "#0ea5e9",
@@ -1024,6 +1032,7 @@
           pending: "等待核验",
           not_requested: "本次未请求验收",
           artifacts_checked: "产物已核验，尚无验收通过结果",
+          rechecked: "原核验失败，已关联后续复验",
           passed: "验收命令已通过",
           failed: "产物核验或验收失败",
           skipped: "本次跳过验收，结果为未验收"
@@ -1871,7 +1880,7 @@
         const lastLine = [...tail].reverse().find(line => !String(line).startsWith("[cli-mesh]")) || tail.at(-1) || "暂无日志输出";
         const preview = element("div", `node-log-preview${reason ? ` reason ${reason.tone}` : ""}`);
         preview.appendChild(icon(reason ? "alert" : "terminal"));
-        const previewText = reason ? reason.text : (lastLine || "（空行）");
+        const previewText = node.recheck?.reason || (reason ? reason.text : (lastLine || "（空行）"));
         const previewSpan = element("span", "", previewText);
         previewSpan.title = previewText;
         preview.appendChild(previewSpan);
@@ -2048,6 +2057,7 @@
           pending: "等待产物核验与验收结果。",
           not_requested: "本次未请求验收。",
           artifacts_checked: "产物已核验，尚无验收通过结果。",
+          rechecked: "已由后续任务复验。原失败记录和日志保留，未重跑此节点。",
           passed: `验收命令已通过${exitCode}。`,
           failed: `核验失败${exitCode}。`,
           skipped: "本次未执行验收。"
@@ -2055,6 +2065,7 @@
       }
 
       function renderDrawer(node) {
+        renderRecheck(node, state.selectedRunKey === CURRENT_RUN);
         reviews.render(node,state.selectedRunKey === CURRENT_RUN);
         const meter = document.getElementById("drawerUsage");
         const u = node.usage;
@@ -2140,7 +2151,7 @@
             const parts = [];
             if (missing.length) parts.push(`缺失：${missing.join("、")}`);
             if (unchanged.length) parts.push(`本次未修改：${unchanged.join("、")}`);
-            els.artifactCheckDetail.textContent = `产物核验异常（可能未实际落盘）— ${parts.join("；")}`;
+            els.artifactCheckDetail.textContent = `按声明路径核验未通过 — ${parts.join("；")}`;
             els.artifactCheckDetail.hidden = false;
           }
         } else {
@@ -2566,6 +2577,7 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
+      const renderRecheck = window.initRecheck({api, toast, refresh:refreshAll});
       const reviews = window.initReviews({api, toast, refresh:refreshAll, show:async item=>{
         await selectSession(item.session_id);
         selectCanvas(item.canvas_id);

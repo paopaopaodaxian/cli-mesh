@@ -30,7 +30,14 @@ def node(meta, *, result=False):
     session = meta.get("kimi_session")
     if session:
         out["kimi_session"] = {k: session[k] for k in ("lane", "mode", "turn")}
+    if meta.get("recheck"):
+        out["evidence_node"] = meta["recheck"]["evidence"]["node_id"]
     if result:
+        check = meta.get("artifact_check") or {}
+        if check.get("missing"):
+            out["missing"] = check["missing"][:5]
+            if check.get("candidates"):
+                out["candidates"] = {k: check["candidates"].get(k, [])[:3] for k in out["missing"]}
         handoff = meta.get("handoff")
         handoff = handoff if isinstance(handoff, dict) else {}
         if _present(handoff.get("summary")):

@@ -87,6 +87,9 @@ python3 examples/demo.py
 | 派发任务，约定文件、依赖和验收方式 | `dispatch_cli` |
 | 等待结果，查看进度、交接摘要或 Token 用量 | `get_canvas_status` |
 | 复查某次执行的日志 | `get_node_runs` |
+| 查找同名文件，确认路径并关联后续复验 | `recheck_artifacts` |
+
+例如任务声明交付 `report.html`，实际写入 `out/report.html`。观测台会提示候选路径。主控核实内容后可以[关联后续复验](docs/manual.md#产物路径复验)，不用再让 Kimi 执行一遍。
 
 也可以[直接使用命令行](docs/manual.md#命令行示例)。[适配表](config/adapters.json)包含 Kimi、Codex、Claude Code、Qwen、Gemini 和 Shell。新增工具可参考[适配器示例](docs/manual.md#扩展多-cli-适配表)。
 

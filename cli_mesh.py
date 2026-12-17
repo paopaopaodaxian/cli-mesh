@@ -121,6 +121,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0 if node.get("status") in ("done", "queued", "running", "review") else 1
 
 
+def cmd_recheck(args):
+    from core import recheck
+    data = dict(vars(args))
+    if args.paths is not None:
+        data["paths"] = json.loads(args.paths)
+    _compact(recheck.process(args.session_id, args.canvas_id, args.node_id, data))
+    return 0
+
+
 def cmd_decide(args: argparse.Namespace) -> int:
     from core import review
 
@@ -273,6 +282,15 @@ def build_parser() -> argparse.ArgumentParser:
     runs.add_argument("--tail", type=int)
     runs.add_argument("--view", choices=control.VIEWS, default="compact")
     runs.set_defaults(func=cmd_runs)
+
+    check = sub.add_parser("recheck", help="Locate misplaced artifacts and confirm a later successful check")
+    for name in ("session-id", "canvas-id", "node-id", "run-id"):
+        check.add_argument("--" + name, required=True)
+    check.add_argument("--action", choices=("preview", "confirm"), default="preview")
+    check.add_argument("--fingerprint", help="Evidence fingerprint from preview")
+    check.add_argument("--paths", help="JSON object mapping each missing path to a verified alternative")
+    check.add_argument("--reason")
+    check.set_defaults(func=cmd_recheck)
 
     # decide
     p_decide = sub.add_parser("decide", help="Approve or reject a node run")

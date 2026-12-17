@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import agy_sync, codex_sync, history, review, runner, store
+from . import agy_sync, codex_sync, history, recheck, review, runner, store
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 WEB_INDEX_PATH = PROJECT_ROOT / "web" / "index.html"
@@ -126,7 +126,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     self._send_html(HTTPStatus.OK, PLACEHOLDER_HTML)
                 return
 
-            if path in ("/delivery.js", "/review.js", "/usage.js"):
+            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js"):
                 js = WEB_INDEX_PATH.with_name(path[1:]).read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/javascript; charset=utf-8")
@@ -150,7 +150,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "version": "0.5.0",
+                        "version": "0.5.1",
                         "home": str(store.get_home()),
                         "code_mtime": SERVER_CODE_MTIME,
                     },
@@ -241,7 +241,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json_body()
 
-            if len(parts) == 6 and parts[:2] == ["api", "nodes"] and parts[5] == "decision":
+            if len(parts) == 6 and parts[:2] == ["api", "nodes"] and parts[5] in ("decision", "recheck"):
                 port = self.server.server_port
                 hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
                 host = self.headers.get("Host")
@@ -250,6 +250,9 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                         or self.headers.get_content_type() != "application/json"
                         or self.headers.get("X-CLI-Mesh-Review") != "1"):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "请从本机观测台确认"})
+                    return
+                if parts[5] == "recheck":
+                    self._send_json(HTTPStatus.OK, recheck.process(*parts[2:5], body))
                     return
                 node = review.decide(*parts[2:5], body.get("run_id"), body.get("action"),
                                      body.get("reason", ""))

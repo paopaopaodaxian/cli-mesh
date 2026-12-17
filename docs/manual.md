@@ -148,6 +148,23 @@ python3 cli_mesh.py run \
 - 该环境变量由实际执行任务的进程读取，后台 worker 继承提交进程的环境。使用同一个 `CLI_MESH_HOME` 的 CLI、MCP 和 HTTP 重跑进程必须设置相同值。
 - 默认按归一化后的产物绝对路径检查同一数据目录内的运行中节点，包括其他对话和画布。冲突会在提交时被拒绝，或在等待后的执行领取阶段将节点标记为 `blocked`；`--allow-overlap` 可显式放行。
 
+### 产物路径复验
+
+如果任务进程成功，仅因声明路径下缺少文件而失败，点开节点查看「核对产物路径」。系统最多扫描工作目录下 12,000 个条目，每个文件名最多给出 8 个候选，跳过隐藏目录、符号链接和常见依赖目录。同名文件只作提示。
+
+1. 在同一画布、同一工作目录另派 Shell 节点，按原验收要求检查内容。通过后单独一行输出正确的相对路径。例如原要求是检查报告包含标题，可用 `grep -q '<h1>报告</h1>' out/report.html && echo out/report.html`。
+2. 在失败节点点「重新查找」。查看复验命令和日志，核实覆盖了原要求，再选中复验记录和对应路径，填写依据并确认。只输出路径无法证明内容正确，仍需主控判断。
+3. 确认后节点显示「已复验通过」。原失败、日志和复验依据仍可查，不重新运行原命令或原验收命令。已有阻断的下游任务需要另行重跑。
+
+仅限普通共享目录任务。进程失败、超时、内容未更新、验收命令已执行、待人工确认或隔离任务均不能通过此入口处理。复验后文件有变化时请重新检查。
+
+Codex 和 AGY 重新连接 MCP 后均可用 `recheck_artifacts`。命令行示例中的变量取自失败节点和预览结果。
+
+```sh
+python3 cli_mesh.py recheck --session-id "$sid" --canvas-id "$cid" --node-id "$nid" --run-id "$run"
+python3 cli_mesh.py recheck --session-id "$sid" --canvas-id "$cid" --node-id "$nid" --run-id "$run" --action confirm --fingerprint "$fingerprint" --paths '{"report.html":"out/report.html"}' --reason "复验已核对报告标题"
+```
+
 ### 重试、产物核验与验收字段
 
 每次执行尝试都有新的 `run_id`，`attempt` 从 1 开始递增，`retry_index` 记录本次提交内已重试的序号。进程非零退出、产物核验失败或验收命令失败都可按 `--max-retries` 自动重试；**超时不自动重试**，超时节点设置 `timed_out=true`。手动重跑仍可继续。
@@ -273,7 +290,7 @@ python3 cli_mesh.py run \
 
 ## MCP Server 接入
 
-CLI Mesh 0.5.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+CLI Mesh 0.5.1 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
 
 只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
 
@@ -310,12 +327,13 @@ args = ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
   claude mcp add cli-mesh -- python3 /absolute/path/cli-mesh/cli_mesh.py mcp
   ```
 
-如果客户端找不到 Python，将 `command` 改为 `python3` 的绝对路径。重载 MCP 配置后可使用四个工具：
+如果客户端找不到 Python，将 `command` 改为 `python3` 的绝对路径。重载 MCP 配置后可使用五个工具。
 
 1. `create_canvas`：建对话和画布，可选创建根节点。
 2. `dispatch_cli`：派发任务。除原有参数外，支持 `background`（默认 `false`）、`max_retries`（整数 `0`～`2`，默认 `0`）、`verify_cmd`，以及 `allow_overlap`（默认 `false`）；并行派发推荐 `background=true`。
 3. `get_canvas_status` 默认只返回精简状态。用 `wait_seconds` 等待，用 `view="result"` 取交接，用 `view="usage"` 查用量。
 4. `get_node_runs`：查询运行历史；必填 `session_id`、`canvas_id`、`node_id`，不传 `run_id` 返回包含当前尝试的降序列表，传入 `run_id` 默认返回最后 20 行，可用 `tail` 限制末尾行数。
+5. `recheck_artifacts` 用于[产物路径复验](#产物路径复验)。
 
 `dispatch_cli` 的依赖、重试、并发、产物内容核验和验收规则与 CLI `run` 相同。
 

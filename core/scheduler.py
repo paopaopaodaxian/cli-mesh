@@ -92,7 +92,7 @@ def _attempt(number, owner):
                 artifact_check=None, verify_exit_code=None, timed_out=False,
                 duration_sec=None, log_truncated=False, log_pruned=False,
                 handoff=None, inputs=[], input_runs={}, workspace=None, decision=None,
-                review_hashes={}, executed_command=None, usage=None, kimi_session=None)
+                review_hashes={}, recheck=None, executed_command=None, usage=None, kimi_session=None)
 
 
 def _launch(key, meta):

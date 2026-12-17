@@ -7,13 +7,16 @@ import shlex
 import time
 from pathlib import Path
 
-from . import checks, control, handoff, packet, runner, store, usage, workspace
+from . import checks, control, handoff, locate, packet, runner, store, usage, workspace
 
 
 def _check(result, paths, cwd, before):
     check = result["artifact_check"] = checks.verify(paths, cwd, before)
     issues = []
     if check["missing"]:
+        candidates, truncated = locate.find(str(cwd), check["missing"])
+        if any(candidates.values()) or truncated:
+            check.update(candidates=candidates, truncated=truncated)
         issues.append("缺少文件 " + "、".join(check["missing"]))
     if check["unchanged"]:
         issues.append("内容未更新 " + "、".join(check["unchanged"]))

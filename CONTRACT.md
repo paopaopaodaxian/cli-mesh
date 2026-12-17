@@ -1,8 +1,15 @@
-# CLI Mesh 0.5.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.5.1 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.5.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.5.1 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
+
+## 0.5.1 产物路径复验
+
+- 缺失时 `artifact_check` 可附加同名候选 `candidates` 与搜索不完整标志 `truncated`。不改变原核验结论。
+- CLI `recheck`、MCP `recheck_artifacts` 与 POST `/api/nodes/<sid>/<cid>/<nid>/recheck` 共用逻辑。网页沿用 decision 的同源和请求头要求。参数为 `session_id`、`canvas_id`、`node_id`（HTTP 使用路径参数）和当前 `run_id`。
+- 默认 `action=preview` 返回候选和同画布同目录后续成功 Shell 记录 `evidence`。显式 `action=confirm` 还需所选记录的 `fingerprint`、从缺失路径到实际路径的映射 `paths` 和复验说明 `reason`。主控须核实复验命令覆盖原验收要求。详见[操作步骤](docs/manual.md#产物路径复验)。
+- 确认时复核文件与证据，成功后保持轮次和原日志，更新产物、交接、`status=done` 和 `verification=rechecked`。节点 `recheck` 保留原失败快照、证据、映射、文件摘要、说明与时间。重跑时随本轮归档。
 
 ## 0.5 Kimi 会话
 
@@ -178,6 +185,7 @@ $CLI_MESH_HOME/
   - `not_requested`：主命令成功，未声明产物且未提供 `verify_cmd`。
   - `artifacts_checked`：声明产物全部通过核验，且未提供 `verify_cmd`。
   - `passed`：验收命令通过，且验收后的产物复核通过。
+  - `rechecked` 代表主控已确认后续复验，原始失败保留。
   - `failed`：产物核验、验收命令或验收后的产物复核失败。
   - `skipped`：主命令失败、超时、节点被阻断或发生调度异常，未得到最终验收通过结果。
 - `artifact_check`：产物核验对象；未执行核验时为 `null`。其字段为：
@@ -319,7 +327,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -587,7 +595,9 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.5.0`。提供四个工具：
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.5.1`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+
+[产物路径复验](#051-产物路径复验)
 
 ### 6.1 `create_canvas`
 

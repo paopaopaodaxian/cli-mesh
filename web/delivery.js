@@ -2,7 +2,7 @@
   'use strict';
 
   function verdict(value) {
-    return ({passed:'验收通过', failed:'验收失败', artifacts_checked:'产物已核验', skipped:'未执行验收', not_requested:'未配置验收'})[value] || '未记录';
+    return ({rechecked:'已复验通过', passed:'验收通过', failed:'验收失败', artifacts_checked:'产物已核验', skipped:'未执行验收', not_requested:'未配置验收'})[value] || '未记录';
   }
 
   function text(value) {

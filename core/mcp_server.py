@@ -44,7 +44,7 @@ def _maybe_reload_core() -> bool:
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.5.0",
+    "version": "0.5.1",
 }
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -78,6 +78,11 @@ TOOLS: List[Dict[str, Any]] = [
           "session_id", "canvas_id since", node_ids=_LIST,
           wait_seconds={"type":"integer","minimum":0,"maximum":60},
           view={"type":"string","enum":[*control.VIEWS, "usage"]}),
+    _tool("recheck_artifacts", "缺失产物先 preview 查找同名路径和后续成功 Shell 复验。核对命令和日志后，"
+          "confirm 传所选 fingerprint、paths 原路径到实际路径的映射和 reason。不重跑。",
+          _IDS + " node_id run_id", "fingerprint reason",
+          action={"type":"string","enum":["preview","confirm"]},
+          paths={"type":"object","additionalProperties":{"type":"string"}}),
     _tool("get_node_runs", "默认简版历史。指定 run_id 才取日志，默认末20行，full 取原始数据。",
           _IDS + " node_id", "run_id", tail={"type":"integer","minimum":0}, view=_VIEW),
 ]
@@ -172,6 +177,9 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         )
         return {"node": control.receipt(node, view)}
 
+    if name == "recheck_artifacts":
+        from . import recheck
+        return recheck.process(arguments["session_id"], arguments["canvas_id"], arguments["node_id"], arguments)
     if name == "get_node_runs":
         return control.runs(arguments)
     if name == "get_canvas_status":
