@@ -253,6 +253,7 @@ class AgySyncTests(unittest.TestCase):
         self.assertEqual(n_sub1["parent_ids"], ["root"])
         self.assertEqual(n_sub1["status"], "done")
         self.assertEqual(n_sub1["duration_sec"], 60.0)
+        self.assertEqual(n_sub1["agent_phase"], "returned")
         logs1 = store.read_logs(s["session_id"], c1["canvas_id"], n_sub1["node_id"])
         self.assertIn("后端接口已完成", logs1["log"])
 
@@ -400,13 +401,15 @@ class AgySyncTests(unittest.TestCase):
         n_before = store.get_node(sid, "turn_001", node_id)
         self.assertEqual(n_before["status"], "running")
 
-        # Simulate > 120s elapsed without SYSTEM_MESSAGE, subagent has PLANNER_RESPONSE -> done
+        # Simulate > 120s elapsed without SYSTEM_MESSAGE, a planner note alone cannot confirm a return
         s_timeout = agy_sync.sync_antigravity_sessions(now_ts=now + 200)
         self.assertTrue(s_timeout["changed"])
         n_mid = store.get_node(sid, "turn_001", node_id)
-        self.assertEqual(n_mid["status"], "done")
+        self.assertEqual(n_mid["status"], "unknown")
+        self.assertIsNone(n_mid["duration_sec"])
+        self.assertEqual(n_mid["agent_phase"], "unknown")
 
-        # Now parent receives SYSTEM_MESSAGE -> still done, and output.log updated with reply body
+        # Now parent receives SYSTEM_MESSAGE -> done, and output.log updated with reply body
         records.append(
             {
                 "step_index": 3,

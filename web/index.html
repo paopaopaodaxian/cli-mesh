@@ -231,7 +231,7 @@
     .status-chip.failed { color: var(--red); background: var(--red-soft); }
     .status-chip.blocked { color: #a33c45; background: #fff5f0; }
     .status-chip.queued { color: var(--amber); background: var(--amber-soft); }
-    .status-chip.idle { color: var(--muted); background: #f0f2f6; }
+    .status-chip.unknown,.status-chip.idle { color: var(--muted); background: #f0f2f6; }
     .verification-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 7px; border-radius: 999px; color: var(--muted); background: #f0f2f6; font-size: 10px; font-weight: 650; white-space: nowrap; }
     .verification-badge.pending { color: var(--amber); background: var(--amber-soft); }
     .verification-badge.artifacts_checked { color: var(--blue); background: var(--blue-soft); }
@@ -618,6 +618,14 @@
     .edge-key { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
     .edge-key::before { content:""; width:20px; border-top:2px solid #99aabd; }
     .edge-key.dispatch::before { border-top:2px dashed #786ce5; }
+    .version-refresh { border-radius:5px; padding:2px 5px; font-size:10px; color:var(--accent-dark); border:1px solid #cac6fa; background:var(--accent-soft); }
+    .agent-raw { color:var(--muted); font-size:12px; padding:14px 0; border-top:1px solid var(--line); }
+    .agent-raw summary { cursor:pointer; }
+    .agent-raw pre { margin-top:10px; max-height:180px; }
+    .agent-view .run-history,.agent-view #drawerNodeId { display:none; }
+    .agent-view #logContent,.agent-view #promptContent { font-family:var(--font); font-size:13px; }
+    .agent-view #logContent { background:#f4f3ff; border-color:#e4e1ff; color:#312c64; }
+    .agent-view #promptContent.placeholder { font-style:normal; color:var(--muted); }
   </style>
 </head>
 <body>
@@ -654,7 +662,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.2</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.3</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -787,6 +795,7 @@
           <pre id="logContent" class="code-block log-block placeholder">正在加载完整日志…</pre>
         </section>
 
+        <details class="agent-raw" hidden id="agentRaw"><summary>查看原始通信记录</summary><pre class="code-block"></pre></details>
         <section class="detail-section">
           <div class="section-heading"><svg class="icon" aria-hidden="true"><use href="#icon-file"></use></svg><h3>产物文件</h3><span id="artifactCheckBadge" class="artifact-check-badge" hidden></span><span id="artifactCount" class="section-meta"></span></div>
           <div id="artifactCheckDetail" class="artifact-check-detail" hidden></div>
@@ -902,6 +911,7 @@
     <div id="issueBody"></div>
     <footer><div id="issueMessage" role="status"></div>标记只更新处理状态，保留原执行结果和日志，不会重跑或放行下游任务。</footer>
   </dialog>
+  <script src="/agent.js"></script>
   <script src="/dispatch.js"></script>
   <script src="/issues.js"></script>
   <script src="/context.js"></script>
@@ -915,7 +925,7 @@
 
       const API_ROOT = window.location.protocol === "file:" ? "http://127.0.0.1:3721" : "";
       const CURRENT_RUN = "__current__";
-      const STATUS_LABELS = { resolved:"异常已解决", review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
+      const STATUS_LABELS = { unknown:"未见返回", resolved:"异常已解决", review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
       const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
       const KIMI_SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
       const CLI_COLORS = {
@@ -1038,6 +1048,7 @@
         artifactCheckBadge: document.getElementById("artifactCheckBadge"),
         artifactCheckDetail: document.getElementById("artifactCheckDetail"),
         rerunButton: document.getElementById("rerunButton"),
+        openReview: document.getElementById("openReview"),
         gcDialog: document.getElementById("gcDialog"),
         gcForm: document.getElementById("gcForm"),
         gcDays: document.getElementById("gcDays"),
@@ -1141,6 +1152,10 @@
           return missing.length || unchanged.length ? "failed" : "artifacts_checked";
         }
         return "not_requested";
+      }
+
+      function showVerification(node) {
+        return normalizeVerification(node) !== "not_requested" || Boolean(node.verify_cmd || node.verify_exit_code != null);
       }
 
       function verificationBadge(node) {
@@ -1305,7 +1320,7 @@
       }
 
       function formatDuration(seconds, node) {
-        let value = Number(seconds);
+        let value = seconds == null ? NaN : Number(seconds);
         if ((!Number.isFinite(value) || value < 0) && node?.status === "running" && node.started_at) {
           const started = Date.parse(node.started_at);
           if (Number.isFinite(started)) value = Math.max(0, (Date.now() - started) / 1000);
@@ -1375,12 +1390,32 @@
         els.connectionLabel.textContent = labels[status] || status;
       }
 
+      const refreshVersion = document.getElementById("refreshVersion");
+      refreshVersion.onclick = () => {
+        try {
+          sessionStorage.setItem("meshReload", JSON.stringify([state.selectedSessionId, state.selectedCanvasId]));
+        } catch {}
+        location.reload();
+      };
+
+      async function checkVersion() {
+        try {
+          const { version } = await api("/api/health");
+          const current = document.querySelector(".version-tag").textContent;
+          refreshVersion.hidden = !version || current === "v" + version;
+          refreshVersion.title = "刷新后加载 CLI Mesh v" + version;
+        } catch { /* Stream connection state already reports service failures. */ }
+      }
+
       function connectStream() {
         if (state.serverStopped) return;
         setConnection("connecting");
         eventSource = new EventSource(apiUrl("/api/stream"));
         eventSource.addEventListener("open", () => {
-          if (!state.serverStopped) setConnection("connected");
+          if (!state.serverStopped) {
+            setConnection("connected");
+            void checkVersion();
+          }
         });
         eventSource.addEventListener("update", (event) => {
           if (state.serverStopped) return;
@@ -1395,7 +1430,7 @@
           }
           if (state.selectedNode && state.selectedRunKey === CURRENT_RUN && !els.nodeDrawer.hidden) {
             const selectedNodeObj = findSelectedNode();
-            if (reason === "log_appended" || selectedNodeObj?.status === "running") {
+            if (reason === "log_appended" || ["running", "unknown"].includes(selectedNodeObj?.status)) {
               void loadLogs({ silent: true });
             }
           }
@@ -1593,7 +1628,18 @@
           return;
         }
         const selectedVisible = state.sessions.some((session) => session.session_id === state.selectedSessionId);
-        if (!selectedVisible) await selectSession(state.sessions[0].session_id);
+        if (!selectedVisible) {
+          let sid = state.sessions[0].session_id;
+          try {
+            const [saved, canvas] = JSON.parse(sessionStorage.getItem("meshReload") || "[]");
+            sessionStorage.removeItem("meshReload");
+            if (state.sessions.some(s => s.session_id === saved)) {
+              sid = saved;
+              state.canvasBySession.set(sid, canvas);
+            }
+          } catch {}
+          await selectSession(sid);
+        }
       }
 
       async function togglePin(sessionId) {
@@ -2037,7 +2083,8 @@
 
       function createNodeCard(node) {
         const status = normalizeStatus(node.status);
-        const verification = normalizeVerification(node);
+        const agent = agentView(node);
+        const verification = showVerification(node) ? VERIFICATION_LABELS[normalizeVerification(node)] : "";
         const kimiSession = kimiSessionInfo(node);
         const sessionSummary = kimiSession ? kimiSessionSummary(kimiSession) : "";
         const selected = state.selectedNode?.nodeId === node.node_id && state.selectedNode?.canvasId === state.selectedCanvasId;
@@ -2046,13 +2093,14 @@
         card.dataset.nodeId = node.node_id;
         card.style.setProperty("--cli", cliColor(node.cli));
         card.setAttribute("aria-pressed", String(selected));
-        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${STATUS_LABELS[status]}，${VERIFICATION_LABELS[verification]}，第 ${attemptNumber(node)} 次执行${sessionSummary ? `，${sessionSummary}` : ""}`);
+        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${sessionSummary ? `，${sessionSummary}` : ""}`);
 
         const top = element("div", "node-topline");
         const badge = element("span", "cli-badge");
         badge.appendChild(element("span"));
         setCliBadge(badge, node.cli);
         const chip = statusChip(status);
+        if (agent) chip.textContent = agent.label;
         if (node.resolution?.resolved && ["failed","blocked"].includes(status)) {
           chip.className = "status-chip resolved";
           chip.textContent += " · 已解决";
@@ -2065,18 +2113,21 @@
 
         const reason = reasonInfo(node);
         const tail = Array.isArray(node.log_tail) ? node.log_tail : [];
-        const lastLine = [...tail].reverse().find(line => !String(line).startsWith("[cli-mesh]")) || tail.at(-1) || "暂无日志输出";
+        const lastLine = [...tail].reverse().find(line => line.trim() && !/^(?:\[cli-mesh\]|To resume this session:)/i.test(line.trim())) || "暂无日志输出";
         const preview = element("div", `node-log-preview${reason ? ` reason ${reason.tone}` : ""}`);
         preview.appendChild(icon(reason ? "alert" : "terminal"));
-        const previewText = node.recheck?.reason || (reason ? reason.text : (lastLine || "（空行）"));
+        const previewText = node.recheck?.reason || agent?.summary || (reason ? reason.text : (node.handoff?.summary || lastLine || "（空行）"));
         const previewSpan = element("span", "", previewText);
         previewSpan.title = previewText;
         preview.appendChild(previewSpan);
         card.appendChild(preview);
 
         const meta = element("div", "node-card-meta");
-        meta.appendChild(verificationBadge(node));
-        meta.appendChild(element("span", "node-attempt", `第 ${attemptNumber(node)} 次`));
+        if (verification) meta.appendChild(verificationBadge(node));
+        else if (node.cli?.toLowerCase() === "shell" && node.exit_code != null) {
+          meta.appendChild(element("span", "node-attempt", "退出码 " + node.exit_code));
+        }
+        meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : `第 ${attemptNumber(node)} 次`));
         if (maxRetries(node)) meta.appendChild(element("span", "node-retry", `重试 ${retryIndex(node)}/${maxRetries(node)}`));
         card.appendChild(meta);
         if (kimiSession) {
@@ -2090,7 +2141,7 @@
         duration.appendChild(icon("clock"));
         duration.appendChild(element("span", "", formatDuration(node.duration_sec, node)));
         footer.appendChild(duration);
-        footer.appendChild(element("span", "node-id", node.status === "failed" && node.exit_code ? `exit ${node.exit_code}` : node.node_id));
+        footer.appendChild(element("span", "node-id", agent ? "子代理" : node.status === "failed" && node.exit_code ? `exit ${node.exit_code}` : node.node_id));
         card.appendChild(footer);
         card.addEventListener("click", () => selectNode(node.node_id));
         return card;
@@ -2119,6 +2170,8 @@
         state.runOptionsSignature = "";
         state.logData = null;
         els.nodeDrawer.hidden = false;
+        els.nodeDrawer.querySelector(".drawer-body").scrollTop = 0;
+        document.getElementById("agentRaw").open = false;
         els.drawerBackdrop.hidden = false;
         els.workspace.classList.add("drawer-open");
         updateNodeSelection();
@@ -2252,6 +2305,35 @@
         }[verification];
       }
 
+      function renderAgentDetails(node, agent) {
+        const native = Boolean(agent);
+        const raw = document.getElementById("agentRaw");
+        raw.hidden = !native;
+        raw.querySelector("pre").textContent = native ? [
+          els.drawerNodeId.textContent, node.command, node.agent_receipt,
+          agent.opaque ? node.prompt : ""
+        ].filter(Boolean).join("\n\n") : "";
+        els.nodeDrawer.classList.toggle("agent-view", native);
+        for (const field of [els.drawerExitCode, els.drawerRunId, els.drawerAttempt]) {
+          field.parentElement.hidden = native;
+        }
+        els.drawerDuration.parentElement.classList.toggle("wide", native);
+        els.drawerDuration.previousElementSibling.textContent = native ? "派发至返回耗时" : "执行耗时";
+        els.drawerStartedAt.previousElementSibling.textContent = native ? "派发时间" : "开始时间";
+        els.drawerEndedAt.previousElementSibling.textContent = native ? "返回时间" : "结束时间";
+        els.commandContent.closest("section").hidden = native;
+        els.artifactCount.closest("section").hidden = native && !node.artifacts?.length;
+        els.promptContent.closest("section").querySelector("h3").textContent = native ? "任务说明" : "完整输入提示词";
+        els.logContent.closest("section").querySelector("h3").textContent = native
+          ? (node.status === "done" ? "子代理返回结果" : "子代理消息") : "完整输出日志";
+        els.promptContent.textContent = agent?.prompt || node.prompt || "（空提示词）";
+        els.promptContent.classList.toggle("placeholder", !node.prompt || Boolean(agent?.opaque));
+        els.copyPromptButton.hidden = !node.prompt || Boolean(agent?.opaque);
+        const readonly = native || (node.node_id === "root" && !node.run_id && !node.command);
+        els.rerunButton.hidden = readonly || !els.openReview.hidden;
+        els.rerunButton.parentElement.hidden = readonly && els.openReview.hidden;
+      }
+
       function renderDrawer(node) {
         issuePanel.drawer(node, state.selectedRunKey === CURRENT_RUN, state.sessionDetail?.session);
         renderRecheck(node, state.selectedRunKey === CURRENT_RUN);
@@ -2263,7 +2345,10 @@
           Number(u.total_tokens).toLocaleString("zh-CN") + " tokens"].join(" · ") : "";
         meter.title = u ? "输入 " + u.input_tokens + " · 输出 " + u.output_tokens + " · 其中缓存读取 " + u.cached_tokens : "";
         setCliBadge(els.drawerCli, node.cli);
-        els.drawerStatus.replaceChildren(statusChip(node.status));
+        const agent = agentView(node);
+        const chip = statusChip(node.status);
+        if (agent) chip.textContent = agent.label;
+        els.drawerStatus.replaceChildren(chip);
         els.drawerNodeTitle.textContent = node.label || node.node_id;
         els.drawerNodeId.textContent = `${node.session_id || state.selectedSessionId} / ${node.canvas_id || state.selectedCanvasId} / ${node.node_id}`;
         const reason = reasonInfo(node);
@@ -2287,6 +2372,8 @@
         els.drawerRunId.textContent = String(node.run_id || "").trim() || "—";
         els.drawerRunId.title = String(node.run_id || "").trim();
         const verification = normalizeVerification(node);
+        els.verificationSummary.hidden = !showVerification(node);
+        els.drawerVerifyExitCode.parentElement.hidden = !showVerification(node);
         els.verificationSummary.dataset.verification = verification;
         els.drawerVerification.replaceChildren(verificationBadge(node));
         els.drawerVerificationDetail.textContent = verificationDetail(node);
@@ -2298,8 +2385,7 @@
         els.commandContent.textContent = node.executed_command || node.command || "未记录执行命令";
         els.commandContent.classList.toggle("placeholder", !node.command);
         els.cwdContent.textContent = node.cwd ? `工作目录：${node.workspace?.path || node.cwd}` : "";
-        els.promptContent.textContent = node.prompt || "（空提示词）";
-        els.promptContent.classList.toggle("placeholder", !node.prompt);
+        renderAgentDetails(node, agent);
         renderArtifacts(Array.isArray(node.artifacts) ? node.artifacts : [], node.artifact_check || null);
         renderLogNotices({ log_truncated: node.log_truncated, log_pruned: node.log_pruned }, state.selectedRunKey !== CURRENT_RUN && !node.run_id);
         renderRunHistory();
@@ -2394,12 +2480,15 @@
           const nearBottom = els.logContent.scrollHeight - els.logContent.scrollTop - els.logContent.clientHeight <= 40;
           state.logData = data;
           const log = typeof data.log === "string" ? data.log : (Array.isArray(data.lines) ? data.lines.join("\n") : "");
-          els.logContent.textContent = log || "暂无日志输出";
+          const node = viewedNode();
+          const agent = node && agentView(node);
+          els.logContent.textContent = log || (agent ? (node.status === "running" ? "等待子代理返回" : "未记录返回内容") : "暂无日志输出");
           els.logContent.classList.toggle("placeholder", !log);
           const lineCount = Array.isArray(data.lines) ? data.lines.length : (log ? log.split(/\r?\n/).length : 0);
           els.logMeta.textContent = `${formatBytes(data.log_bytes)} · ${lineCount} 行`;
           renderLogNotices(data, runKey !== CURRENT_RUN && !runId);
-          if (!hadLogs || nearBottom) els.logContent.scrollTop = els.logContent.scrollHeight;
+          if (agent) els.logContent.scrollTop = hadLogs ? previousTop : 0;
+          else if (!hadLogs || nearBottom) els.logContent.scrollTop = els.logContent.scrollHeight;
           else els.logContent.scrollTop = previousTop;
           return true;
         } catch (error) {
@@ -2447,7 +2536,7 @@
 
       async function rerunSelectedNode() {
         const node = findSelectedNode();
-        if (!node || !state.selectedNode || state.selectedRunKey !== CURRENT_RUN || node.status === "queued" || node.status === "running") return;
+        if (!node || els.rerunButton.hidden || !state.selectedNode || state.selectedRunKey !== CURRENT_RUN || node.status === "queued" || node.status === "running") return;
         const selection = { ...state.selectedNode };
         const selectionKey = selectedNodeKey(selection);
         if (state.rerunPending === selectionKey) return;

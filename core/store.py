@@ -1111,7 +1111,7 @@ def list_sessions(
                                 failed_nodes += 1
                             elif st == "running":
                                 running_nodes += 1
-                            else:
+                            elif st == "queued":
                                 queued_nodes += 1
 
         item = dict(sdata)

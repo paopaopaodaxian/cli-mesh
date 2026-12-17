@@ -207,8 +207,8 @@ def _inspect_subagent_transcript(
 
     if last_planner is not None:
         content = str(last_planner.get("content") or "").strip()
-        ended_at = last_planner.get("created_at")
-        return "done", ended_at, content
+        # An inactive planner transcript is not a reply to the parent.
+        return "unknown", None, content
 
     return "running", None, ""
 
@@ -592,12 +592,20 @@ def _upsert_node(
     ended_at: Optional[str],
     duration_sec: Optional[float],
     log_text: str,
+    agent_phase: Optional[str] = None,
+    agent_receipt: Optional[str] = None,
 ) -> bool:
     sdir = store._session_dir(session_id)
     ndir = store._node_dir(session_id, canvas_id, node_id)
     mfile = ndir / "meta.json"
     lfile = ndir / "output.log"
     changed = False
+
+    agent = {}
+    if cli.startswith("subagent:"):
+        agent_phase = {"done": "returned", "failed": "failed", "unknown": "unknown"}.get(status, "running")
+    if agent_phase:
+        agent = {"agent_phase": agent_phase, "agent_receipt": agent_receipt or "", "exit_code": None}
 
     normalized_log = (log_text.rstrip("\n") + "\n") if log_text else ""
 
@@ -637,6 +645,7 @@ def _upsert_node(
                     "ended_at": ended_at,
                 }
             )
+            new_meta.update(agent)
             if any(new_meta.get(k) != existing.get(k) for k in ("status", "started_at", "ended_at", "label")):
                 new_meta.pop("resolution", None)
             if new_meta != existing:
@@ -667,6 +676,7 @@ def _upsert_node(
                 "ended_at": ended_at,
                 "updated_at": effective_updated,
             }
+            meta.update(agent)
             store._atomic_write_json(mfile, meta)
             changed = True
 

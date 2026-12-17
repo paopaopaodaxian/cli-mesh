@@ -126,7 +126,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     self._send_html(HTTPStatus.OK, PLACEHOLDER_HTML)
                 return
 
-            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js", "/context.js", "/issues.js", "/dispatch.js"):
+            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js", "/context.js", "/issues.js", "/dispatch.js", "/agent.js"):
                 js = WEB_INDEX_PATH.with_name(path[1:]).read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/javascript; charset=utf-8")
@@ -150,7 +150,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "version": "0.6.2",
+                        "version": "0.6.3",
                         "home": str(store.get_home()),
                         "code_mtime": SERVER_CODE_MTIME,
                     },

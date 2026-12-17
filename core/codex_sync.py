@@ -175,6 +175,75 @@ def _compute_duration_sec(started_at: Optional[str], ended_at: Optional[str]) ->
     return round(max(0.0, (e_dt - s_dt).total_seconds()), 3)
 
 
+def _agent_events(records):
+    """Index by rollout position. A receipt acknowledges dispatch, not completion."""
+    replies = {}
+    last_close = -1
+    for idx, rec in enumerate(records):
+        p = rec.get("payload")
+        if not isinstance(p, dict):
+            continue
+        if rec.get("type") == "event_msg" and p.get("type") in ("task_complete", "turn_aborted"):
+            last_close = idx
+        if rec.get("type") != "response_item" or p.get("type") != "agent_message":
+            continue
+        author = p.get("author")
+        if not isinstance(author, str) or not author.startswith("/root/") or p.get("recipient") != "/root":
+            continue
+        content = p.get("content")
+        if isinstance(content, list):
+            content = "\n".join(part["text"] for part in content
+                                if isinstance(part, dict) and isinstance(part.get("text"), str))
+        if not isinstance(content, str):
+            continue
+        header, sep, body = content.replace("\r\n", "\n").partition("\nPayload:")
+        fields = dict(line.split(": ", 1) for line in header.splitlines() if ": " in line)
+        if not sep or fields.get("Sender") != author or fields.get("Task name") != "/root":
+            continue
+        kind = fields.get("Message Type")
+        if kind in ("FINAL_ANSWER", "MESSAGE"):
+            replies.setdefault(author, []).append((idx, kind, rec.get("timestamp"), body.strip()))
+    return replies, last_close
+
+
+def _apply_agent_events(spawns, records):
+    if not spawns:
+        return
+    replies, last_close = _agent_events(records)
+    # A later spawn with the same name owns subsequent messages, even across turns.
+    next_spawn = {}
+    for idx, node, name in reversed(spawns):
+        receipt = node["log_text"]
+        node["agent_receipt"] = receipt
+        data = _parse_arguments(receipt)
+        path = str(data.get("task_name") or name or "").strip()
+        if path and not path.startswith("/"):
+            path = "/root/" + path
+        limit = next_spawn.get(path, len(records))
+        if node["status"] == "failed" or str(data.get("status")).lower() in ("error", "failed"):
+            node.update(agent_phase="failed", status="failed")
+            continue
+        next_spawn[path] = idx
+        # Some older integrations return an explicit inline result.
+        inline = data.get("result") or data.get("summary")
+        if isinstance(inline, str) and inline.strip() and data.get("status") in ("done", "completed", "ok"):
+            node.update(agent_phase="returned", log_text=inline.strip())
+            continue
+        node.update(agent_phase="dispatched", status="running", ended_at=None,
+                    duration_sec=None, log_text="")
+        for pos, kind, timestamp, body in replies.get(path, ()):
+            if not idx < pos < limit:
+                continue
+            if kind == "FINAL_ANSWER":
+                node.update(agent_phase="returned", status="done", ended_at=timestamp,
+                            duration_sec=_compute_duration_sec(node["started_at"], timestamp),
+                            log_text=body)
+                break
+            node.update(agent_phase="running", log_text=body)
+        if node["status"] == "running" and (last_close > idx or limit < len(records)):
+            node.update(status="unknown", agent_phase="unknown")
+
+
 def parse_rollout(
     rollout_path: Path,
     db_titles: Optional[Dict[str, str]] = None,
@@ -227,7 +296,7 @@ def parse_rollout(
     current_turn: Optional[Dict[str, Any]] = None
     first_user_title = ""
     last_user_text = ""
-    has_running = False
+    spawns = []
 
     for idx, rec in enumerate(records):
         rtype = rec.get("type")
@@ -288,7 +357,6 @@ def parse_rollout(
                 ended_at = None
                 log_text = ""
                 status = "running"
-                has_running = True
 
             safe_call = re.sub(r"[^a-zA-Z0-9_-]", "", call_id)[:16]
             node_id = f"call_{safe_call}" if safe_call else f"call_{idx}"
@@ -307,6 +375,11 @@ def parse_rollout(
                 }
             )
 
+            if fn_name.lower() == "spawn_agent" or fn_name.lower().endswith("__spawn_agent"):
+                spawns.append((idx, current_turn["nodes"][-1], args.get("task_name")))
+
+    _apply_agent_events(spawns, records)
+    has_running = any(n["status"] == "running" for turn in turns for n in turn["nodes"])
     valid_turns = [t for t in turns if t["nodes"]]
     if not valid_turns:
         return None
@@ -493,6 +566,8 @@ def sync_codex_sessions(
                     ended_at=n.get("ended_at"),
                     duration_sec=n.get("duration_sec"),
                     log_text=n.get("log_text") or "",
+                    agent_phase=n.get("agent_phase"),
+                    agent_receipt=n.get("agent_receipt"),
                 ):
                     session_changed = True
                 stats["synced_nodes"] += 1
@@ -505,10 +580,8 @@ def sync_codex_sessions(
         actual_raw_id = parsed["raw_id"]
         actual_db_title = db_titles.get(actual_raw_id, "")
         with _CACHE_LOCK:
-            if parsed.get("has_running"):
-                _MTIME_CACHE.pop(cache_key, None)
-            else:
-                _MTIME_CACHE[cache_key] = (mtime_ns, actual_raw_id, actual_db_title)
+            # Codex replies are appended to the same file. Idle polls need not reparse it.
+            _MTIME_CACHE[cache_key] = (mtime_ns, actual_raw_id, actual_db_title)
 
     # Sync Codex sidebar names onto any existing codex_* sessions (even MCP-only ones)
     try:

@@ -25,7 +25,7 @@ function projectDispatch(canvas, initiator) {
   }
   const done = tasks.filter(n => n.status === "done").length;
   const pending = nodes.filter(n => !n.resolution?.resolved);
-  const status = ["running","review","queued","failed","blocked"].find(s => pending.some(n => n.status === s))
+  const status = ["running","review","queued","failed","blocked","unknown"].find(s => pending.some(n => n.status === s))
     || (nodes.some(n => n.resolution?.resolved && ["failed","blocked"].includes(n.status)) ? "resolved"
         : tasks.length && done === tasks.length ? "done" : "idle");
   return {root, tasks, entries, parents, dependencies, done, status};

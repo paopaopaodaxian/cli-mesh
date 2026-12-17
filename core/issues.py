@@ -28,7 +28,7 @@ def summarize(canvases):
         counts = Counter("resolved" if resolved(n) else n.get("status", "queued")
                          for n in canvas.get("nodes", []))
         totals.update(counts)
-        status = next((s for s in ("failed", "blocked", "resolved", "done") if counts[s]), "idle")
+        status = next((s for s in ("failed", "blocked", "unknown", "resolved", "done") if counts[s]), "idle")
         rows[canvas["canvas_id"]] = dict(status=status, open=counts["failed"] + counts["blocked"])
     active = next((s for s in ("running", "review", "queued") if totals[s]), None)
     current = rows.get(latest, dict(status="idle", open=0))

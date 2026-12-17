@@ -1,6 +1,6 @@
-# CLI Mesh 0.6.2 核心契约（CONTRACT.md）
+# CLI Mesh 0.6.3 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.6.2 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.6.3 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -108,9 +108,10 @@ $CLI_MESH_HOME/
 ```
 
 - `failed_nodes` 统计执行失败数，`blocked_nodes` 统计阻塞数，`queued_nodes` 统计等待数。
-- 会话 `status` 优先反映全会话的 `running`、`review`、`queued`。没有活动任务时以最近更新的画布为准，依次取未解决的 `failed`、`blocked`、仅剩已解决异常的 `resolved`、`done` 或无节点的 `idle`。前端选中对话后可按当前标签页显示。
+- 会话 `status` 优先反映全会话的 `running`、`review`、`queued`。没有活动任务时以最近更新的画布为准，依次取未解决的 `failed`、`blocked`、未见返回的 `unknown`、仅剩已解决异常的 `resolved`、`done` 或无节点的 `idle`。前端选中对话后可按当前标签页显示。
 - `current_canvas_id`、`current_open`、`history_open` 和 `resolved_nodes` 分别表示默认画布、该画布和其他画布的待处理异常数、全对话已解决数。有异常记录时 `issue_canvases` 提供每张画布的状态和未解决数。每个节点只取当前执行轮次，原始计数保留已标记解决的失败和阻塞。
 - GET `/api/sessions/<sid>/issues` 返回异常列表 `items`，含原因、执行轮次、退出码、处理记录和 `revision`，不带原始日志或提示词。
+- 原生子代理同步记录可携带 `agent_phase`（dispatched、running、returned、failed、unknown）和 `agent_receipt`（派发回执）。派发中及执行中的节点使用 `status=running`，收到最终回复为 `done`。未见返回使用 `unknown`，不计入完成、失败或排队，`ended_at` 和 `duration_sec` 为空。返回正文保存在节点日志，原生子代理没有进程退出码。详见[子代理与验收](docs/manual.md#子代理与验收)。
 - POST `/api/nodes/<sid>/<cid>/<nid>/resolution` 使用与 decision 相同的本机同源保护。传入当前 `revision`、`action`（`resolve` 或 `reopen`）与可选 `note`（最多 500 字）。只更新失败或阻塞节点的 `resolution`，不修改执行时间、验收、调度和依赖。节点重跑后清空本轮标记。详见[历史异常](docs/manual.md#历史异常)。
 
 ### 2.2 Canvas（`canvas.json`）
@@ -177,7 +178,7 @@ $CLI_MESH_HOME/
 
 字段说明：
 
-- `status`：`queued` | `running` | `review` | `done` | `failed` | `blocked`。
+- `status`：`queued` | `running` | `review` | `done` | `failed` | `blocked` | `unknown`（仅原生子代理）。
   - `queued`：已接受，正在等待上游、并发名额或执行领取。
   - `running`：已取得执行名额，主命令或验收命令正在执行。
   - `done`：主命令及所请求的产物核验、验收均通过。
@@ -337,7 +338,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.6.2",
+  "version": "0.6.3",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -605,7 +606,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.6.2`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.6.3`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
