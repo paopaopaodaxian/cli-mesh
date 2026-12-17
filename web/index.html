@@ -301,8 +301,7 @@
     .edge-done { stroke: #9fb5c7; }
     .edge-running { stroke: var(--accent); stroke-width: 2; }
     .edge-failed, .edge-blocked { stroke: var(--red); stroke-width: 2; }
-    .edge-blocked { stroke-dasharray: 4 5; }
-    .edge-flow { stroke-dasharray: 7 7; animation: edgeFlow .7s linear infinite; }
+    .edge-flow { animation: edgeFlow 1s ease-in-out infinite alternate; }
     .node-card {
       --cli: #64748b;
       position: absolute;
@@ -458,7 +457,7 @@
     .toast.error { border-color: #f0c4c8; }
     .toast.error .icon { color: var(--red); }
 
-    @keyframes edgeFlow { to { stroke-dashoffset: -14; } }
+    @keyframes edgeFlow { to { opacity: .45; } }
     @keyframes statusPulse { 0%, 100% { opacity: 1; } 50% { opacity: .38; } }
     @keyframes runningLine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
     @keyframes skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -595,6 +594,30 @@
     .issue-record { margin:8px 0; font-size:12px; color:var(--green); overflow-wrap:anywhere; }
     #issueDialog footer { padding:12px 20px; border-top:1px solid var(--line); font-size:12px; line-height:1.6; color:var(--muted); }
     #issueMessage { color:var(--accent-dark); }
+    .dispatch-card {
+      position:absolute; z-index:2; width:248px; height:190px; overflow:hidden;
+      display:flex; flex-direction:column; gap:0; text-align:left; padding:14px 16px;
+      border:1px solid #b9b4f7; border-radius:12px;
+      background:linear-gradient(140deg,#f1efff 0%,#fff 82%);
+      box-shadow:0 4px 18px rgba(84,72,194,.08);
+    }
+    button.dispatch-card:hover,.dispatch-card.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
+    .dispatch-owner { min-width:0; display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--accent-dark); }
+    .dispatch-owner span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+    .dispatch-owner .icon { flex:none; width:17px; height:17px; }
+    .dispatch-card .node-title { margin:13px 0 4px; font-size:14px; min-height:40px; }
+    .dispatch-progress,.dispatch-footer { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; color:#626e84; }
+    .dispatch-progress { margin-top:auto; font-variant-numeric:tabular-nums; }
+    .dispatch-progress b { color:#393468; }
+    .dispatch-track { margin:7px 0 13px; height:5px; flex:none; border-radius:8px; background:#e7e6f6; overflow:hidden; }
+    .dispatch-track span { display:block; height:100%; border-radius:inherit; background:var(--accent); }
+    .dispatch-footer { border-top:1px solid #e9e7f9; padding-top:9px; }
+    .dispatch-footer .record { color:var(--accent-dark); }
+    .edge-dispatch { stroke:#786ce5; stroke-width:1.8; stroke-dasharray:5 4; }
+    .dispatch-label { position:absolute; z-index:2; transform:translate(-50%,-50%); font-size:11px; font-weight:600; color:var(--accent-dark); background:#f8f9fc; padding:2px 6px; }
+    .edge-key { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+    .edge-key::before { content:""; width:20px; border-top:2px solid #99aabd; }
+    .edge-key.dispatch::before { border-top:2px dashed #786ce5; }
   </style>
 </head>
 <body>
@@ -631,7 +654,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.1</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.2</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -879,6 +902,7 @@
     <div id="issueBody"></div>
     <footer><div id="issueMessage" role="status"></div>标记只更新处理状态，保留原执行结果和日志，不会重跑或放行下游任务。</footer>
   </dialog>
+  <script src="/dispatch.js"></script>
   <script src="/issues.js"></script>
   <script src="/context.js"></script>
   <script src="/usage.js"></script>
@@ -1797,12 +1821,16 @@
         const blocked = nodes.filter((node) => node.status === "blocked" && !node.resolution?.resolved).length;
         const failed = nodes.filter((node) => node.status === "failed" && !node.resolution?.resolved).length;
         const resolved = nodes.filter(n => ["failed","blocked"].includes(n.status) && n.resolution?.resolved).length;
-        const dependencies = nodes.reduce((total, node) => total + (Array.isArray(node.parent_ids) ? node.parent_ids.filter((id) => nodes.some((item) => item.node_id === id)).length : 0), 0);
+        const view = projectDispatch(canvas, state.sessionDetail.session.initiator);
         const parts = [
           element("strong", "", canvas.name || canvas.canvas_id),
-          element("span", "", `${nodes.length} 个节点`),
-          element("span", "", `${dependencies} 条依赖`)
+          element("span", "", nodes.length + " 个节点"),
+          element("span", "edge-key dispatch", view.entries.length + " 条派发"),
+          element("span", "edge-key", view.dependencies + " 条依赖")
         ];
+        parts[1].title = "原始节点总数，自动补充的主控卡不计入";
+        parts[2].title = "主控到入口任务的派发关系，按画布归属展示";
+        parts[3].title = "执行任务之间的真实依赖";
         if (running) parts.push(element("span", "", `${running} 个运行中`));
         if (queued) parts.push(element("span", "", `${queued} 个排队中`));
         if (reviewsWaiting) parts.push(element("span", "", `${reviewsWaiting} 个待确认`));
@@ -1851,6 +1879,44 @@
         return depths;
       }
 
+      function controllerCard(canvas, view, owner) {
+        const root = view.root;
+        const name = owner && owner !== "unknown" ? displayCliName(owner) : root?.cli ? displayCliName(root.cli) : "未知";
+        const title = canvas.name || root?.label || canvas.canvas_id;
+        const card = element(root ? "button" : "section", "dispatch-card");
+        card.setAttribute("aria-label", name + " 主控 · " + title + (root ? "，查看主控记录" : "，按会话归属展示"));
+        if (root) {
+          card.type = "button";
+          card.title = root.label || "查看主控记录";
+          card.dataset.nodeId = root.node_id;
+          const selected = state.selectedNode?.nodeId === root.node_id && state.selectedNode?.canvasId === canvas.canvas_id;
+          card.classList.toggle("selected", selected);
+          card.setAttribute("aria-pressed", String(selected));
+          card.onclick = () => selectNode(root.node_id);
+        }
+        const top = element("div","node-topline");
+        const badge = element("div","dispatch-owner");
+        badge.append(icon("box"),element("span","",name+" 主控"));
+        const chip = statusChip(view.status);
+        if (view.status === "idle") chip.textContent = view.tasks.length ? "等待执行" : "待派发";
+        if (["failed","blocked"].includes(view.status)) chip.textContent = "执行异常";
+        chip.title = "画布任务整体状态";
+        top.append(badge,chip);
+        const goal = element("div","node-title",title);
+        goal.title = title;
+        const progress = element("div","dispatch-progress");
+        progress.append(element("span","","任务进度"),element("b","",view.tasks.length ? view.done+" / "+view.tasks.length+" 已完成" : "暂无任务"));
+        const track = element("div","dispatch-track");
+        const fill = element("span");
+        fill.style.width = (view.tasks.length ? 100*view.done/view.tasks.length : 0)+"%";
+        track.appendChild(fill);
+        const footer = element("div","dispatch-footer");
+        footer.append(element("span","","直接派发 "+view.entries.length+" 项"),
+          element("span",root ? "record" : "",root ? "查看主控记录 ›" : "按会话归属展示"));
+        card.append(top,goal,progress,track,footer);
+        return card;
+      }
+
       function renderGraph() {
         const canvas = currentCanvas();
         if (!state.sessionDetail) return;
@@ -1862,41 +1928,45 @@
         const previousLeft = state.renderedCanvasId === canvas.canvas_id ? els.graphViewport.scrollLeft : 0;
         const previousTop = state.renderedCanvasId === canvas.canvas_id ? els.graphViewport.scrollTop : 0;
         state.renderedCanvasId = canvas.canvas_id;
-        const nodes = Array.isArray(canvas.nodes) ? [...canvas.nodes] : [];
-        if (!nodes.length) {
-          els.graphViewport.replaceChildren(emptyState("画布暂无节点", "通过 dispatch_cli 添加任务后，节点会按依赖关系自动排列。", "box"));
-          return;
-        }
-
+        const owner = state.sessionDetail.session.initiator;
+        const view = projectDispatch(canvas, owner);
+        const nodes = view.tasks;
         nodes.sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.node_id).localeCompare(String(b.node_id)));
         const depths = computeLayers(nodes);
         const layerNumbers = [...new Set(depths.values())].sort((a, b) => a - b);
         const columns = new Map(layerNumbers.map((layer) => [layer, []]));
         nodes.forEach((node) => columns.get(depths.get(node.node_id)).push(node));
-        const maxRows = Math.max(...[...columns.values()].map((column) => column.length));
-        const contentWidth = layerNumbers.length * CARD_WIDTH + Math.max(0, layerNumbers.length - 1) * COLUMN_GAP + GRAPH_PADDING * 2;
-        const contentHeight = maxRows * CARD_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP + GRAPH_PADDING * 2;
+        const maxRows = Math.max(1, ...[...columns.values()].map((column) => column.length));
         const viewportWidth = els.graphViewport.clientWidth || 760;
+        const paddingX = viewportWidth < 2 * (CARD_WIDTH + GRAPH_PADDING) + COLUMN_GAP ? 16 : GRAPH_PADDING;
+        const gap = Math.max(40, Math.min(COLUMN_GAP, viewportWidth - 2 * (CARD_WIDTH + paddingX)));
+        const contentWidth = CARD_WIDTH + layerNumbers.length * (CARD_WIDTH + gap) + paddingX * 2;
+        const contentHeight = maxRows * CARD_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP + GRAPH_PADDING * 2;
         const viewportHeight = els.graphViewport.clientHeight || 500;
         const stageWidth = Math.max(viewportWidth, contentWidth);
         const stageHeight = Math.max(viewportHeight, contentHeight);
-        const offsetX = Math.max(GRAPH_PADDING, (stageWidth - contentWidth + GRAPH_PADDING * 2) / 2);
+        const offsetX = paddingX + (stageWidth - contentWidth) / 2;
         const offsetY = Math.max(GRAPH_PADDING, (stageHeight - contentHeight + GRAPH_PADDING * 2) / 2);
         const positions = new Map();
 
         layerNumbers.forEach((layer, columnIndex) => {
           const column = columns.get(layer);
           const columnHeight = column.length * CARD_HEIGHT + Math.max(0, column.length - 1) * ROW_GAP;
-          const firstY = Math.max(offsetY, (stageHeight - columnHeight) / 2);
+          const firstY = Math.max(offsetY, (Math.min(viewportHeight, stageHeight) - columnHeight) / 2);
           column.forEach((node, rowIndex) => {
             positions.set(node.node_id, {
-              x: offsetX + columnIndex * (CARD_WIDTH + COLUMN_GAP),
+              x: offsetX + (columnIndex + 1) * (CARD_WIDTH + gap),
               y: firstY + rowIndex * (CARD_HEIGHT + ROW_GAP)
             });
           });
         });
 
         const stage = element("div", "graph-stage");
+        const controller = controllerCard(canvas, view, owner);
+        const origin = {x:offsetX, y:Math.max(offsetY, (viewportHeight - CARD_HEIGHT) / 2)};
+        controller.style.left = origin.x+"px";
+        controller.style.top = origin.y+"px";
+        stage.appendChild(controller);
         stage.style.width = `${stageWidth}px`;
         stage.style.height = `${stageHeight}px`;
         const svg = document.createElementNS(SVG_NS, "svg");
@@ -1906,7 +1976,7 @@
         svg.setAttribute("viewBox", `0 0 ${stageWidth} ${stageHeight}`);
         svg.setAttribute("aria-hidden", "true");
         const defs = document.createElementNS(SVG_NS, "defs");
-        ["default", "done", "running", "failed", "blocked"].forEach((tone) => {
+        ["dispatch", "default", "done", "running", "failed", "blocked"].forEach((tone) => {
           const marker = document.createElementNS(SVG_NS, "marker");
           marker.setAttribute("id", `edge-arrow-${tone}`);
           marker.setAttribute("viewBox", "0 0 10 10");
@@ -1918,36 +1988,39 @@
           marker.setAttribute("orient", "auto-start-reverse");
           const arrow = document.createElementNS(SVG_NS, "path");
           arrow.setAttribute("d", "M 0 1 L 9 5 L 0 9 Z");
-          arrow.setAttribute("fill", { default: "#aeb8c8", done: "#8fa8bc", running: "#635bdf", failed: "#df4b55", blocked: "#c86b52" }[tone]);
+          arrow.setAttribute("fill", { dispatch:"#786ce5", default: "#aeb8c8", done: "#8fa8bc", running: "#635bdf", failed: "#df4b55", blocked: "#c86b52" }[tone]);
           marker.appendChild(arrow);
           defs.appendChild(marker);
         });
         svg.appendChild(defs);
 
-        const byId = new Map(nodes.map((node) => [node.node_id, node]));
-        nodes.forEach((node) => {
-          const target = positions.get(node.node_id);
-          const parents = Array.isArray(node.parent_ids) ? node.parent_ids : [];
-          parents.forEach((parentId) => {
-            const source = positions.get(parentId);
-            const parentNode = byId.get(parentId);
-            if (!source || !target || !parentNode || parentId === node.node_id) return;
-            const hasRunning = parentNode.status === "running" || node.status === "running";
-            const hasFailed = parentNode.status === "failed" || node.status === "failed";
-            const hasBlocked = parentNode.status === "blocked";
-            const tone = hasFailed ? "failed" : hasBlocked ? "blocked" : hasRunning ? "running" : (parentNode.status === "done" && node.status === "done" ? "done" : "default");
-            const x1 = source.x + CARD_WIDTH + 2;
-            const y1 = source.y + CARD_HEIGHT / 2;
-            const x2 = target.x - 3;
-            const y2 = target.y + CARD_HEIGHT / 2;
-            const bend = Math.max(46, Math.abs(x2 - x1) * .48);
-            const path = document.createElementNS(SVG_NS, "path");
-            path.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
-            path.setAttribute("class", `edge edge-${tone}${hasRunning ? " edge-flow" : ""}`);
-            path.setAttribute("marker-end", `url(#edge-arrow-${tone})`);
-            svg.appendChild(path);
-          });
-        });
+        function connect(source,target,tone,running=false) {
+          const x1 = source.x + CARD_WIDTH + 2, y1 = source.y + CARD_HEIGHT / 2;
+          const x2 = target.x - 3, y2 = target.y + CARD_HEIGHT / 2;
+          const bend = Math.abs(x2 - x1) * .48;
+          const path = document.createElementNS(SVG_NS, "path");
+          path.setAttribute("d", `M ${x1} ${y1} C ${x1+bend} ${y1}, ${x2-bend} ${y2}, ${x2} ${y2}`);
+          path.setAttribute("class", "edge edge-"+tone+(running ? " edge-flow" : ""));
+          path.setAttribute("marker-end", "url(#edge-arrow-"+tone+")");
+          svg.appendChild(path);
+          if (tone === "dispatch" && view.entries.length === 1 && y1 === y2 && gap >= 76) {
+            const text = element("span","dispatch-label","派发");
+            text.style.left = (x1+x2)/2+"px";
+            text.style.top = y1+"px";
+            stage.appendChild(text);
+          }
+        }
+        for (const id of view.entries) connect(origin,positions.get(id),"dispatch");
+        const byId = new Map(nodes.map(node => [node.node_id,node]));
+        for (const node of nodes) {
+          for (const parentId of view.parents.get(node.node_id)) {
+            const parent = byId.get(parentId);
+            const states = [parent.status,node.status];
+            const tone = states.includes("failed") ? "failed" : states.includes("blocked") ? "blocked" :
+              states.includes("running") ? "running" : states.every(s => s === "done") ? "done" : "default";
+            connect(positions.get(parentId),positions.get(node.node_id),tone,states.includes("running"));
+          }
+        }
         stage.appendChild(svg);
 
         nodes.forEach((node) => {
@@ -2024,7 +2097,7 @@
       }
 
       function updateNodeSelection() {
-        els.graphViewport.querySelectorAll(".node-card").forEach((card) => {
+        els.graphViewport.querySelectorAll(".node-card,button.dispatch-card").forEach((card) => {
           const selected = Boolean(state.selectedNode) && card.dataset.nodeId === state.selectedNode.nodeId;
           card.classList.toggle("selected", selected);
           card.setAttribute("aria-pressed", String(selected));
@@ -2052,7 +2125,7 @@
         requestAnimationFrame(() => {
           if (state.selectedNode?.nodeId !== nodeId) return;
           renderGraph();
-          els.graphViewport.querySelector(".node-card.selected")?.scrollIntoView({
+          els.graphViewport.querySelector(".node-card.selected,.dispatch-card.selected")?.scrollIntoView({
             block: "nearest", inline: "nearest", behavior: "instant"
           });
         });
