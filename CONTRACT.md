@@ -1,0 +1,645 @@
+# CLI Mesh 0.5.0 核心契约（CONTRACT.md）
+
+本文档定义 CLI Mesh 0.5.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+
+---
+
+## 0.5 Kimi 会话
+
+- 同一主控对话、真实目录（路径及文件系统标识）、标准适配器命令和工作线对应一个 Kimi 会话。索引位于 `sessions/<sid>/.kimi/<scope-hash>/`，按工作线名的 SHA-256 保存互斥锁和原子替换的 JSON。仅保存已成功且能核对本轮用量的会话。不会按目录调用 `--continue`。
+- 节点增加 `kimi_lane`、`kimi_fresh` 和可空 `kimi_session`。后者包含 `lane`、`mode`、`turn`，完整视图另含 `id` 和 `reason`。重跑新建会话，历史快照保留原轮次。
+- 复用前确认原生 ID、目录和日志位置。只统计本次新增的 `usage.record`，校验本次派发文本。不能确认时只报估算，不回填整段用量。会话异常时不会自动重放可能已有副作用的命令。参见 [0.5 使用指南](V0.5.md)。
+
+## 0.4 主控查询
+
+Codex 和 Antigravity 共用 CLI 与 MCP 查询逻辑。显式主控优先于另一端的环境变量。沿用完整 HTTP 详情与 SSE。新增 GET `/api/sessions/<sid>/usage`，返回 `controller_usage`（整段对话，可能为空）、派发任务的 `actual_tokens`、`estimated_tokens`、`cached_tokens`、`unmeasured`、`models` 和 `tasks`。缓存已包含在实报值中。每轮节点新增可选 `usage`。详见 [用量口径与示例](V0.4.md)。
+
+## 0.3 交付和人工确认
+
+- CLI run 与 MCP dispatch_cli 增加 `workspace_mode` 和 `require_review`。默认为 shared 和 false。isolated 在独立本地 Git 副本处理相对路径声明文件。integration 只接受同仓同分支同提交的成功 isolated 父节点，必须提供验收命令，强制人工确认。参见 [使用指南](V0.3.md)。
+- 节点记录 `inputs`、`input_runs`、`handoff`、`workspace`、`decision`。每轮 `deliveries/<run_id>/` 保留 inputs.json、可选 result.json 和 Git 模式下的 repo 与 changes.patch。上游报告只传摘要，验收结果以执行器记录为准。
+- `review` 表示已执行、待人工确认。会话返回 `review_nodes`。节点禁止重跑和自动清理。下游等待时返回 queued，不占并发槽。批准后转 done，驳回转 failed，原因必填。复验通过后，只有 integration 的批准会把补丁作为未提交改动写回。
+- GET `/api/reviews` 返回 items。GET `/api/nodes/<sid>/<cid>/<nid>/preview?run_id=...` 返回 diff、truncated、run_id、target。POST 同节点路径的 `/decision` 接受 JSON，含 run_id、action（approve 或 reject）与 reason。仅接受本机同源且携带 `X-CLI-Mesh-Review: 1` 的网页请求。CLI 入口为 `decide`。MCP 未提供批准工具。
+
+## 1. 存储路径与目录结构
+
+- 默认数据根目录：`~/.cli-mesh`。
+- 环境变量 `CLI_MESH_HOME` 可覆盖数据根目录。
+- 适配器配置文件：`<项目根目录>/config/adapters.json`，可通过 `CLI_MESH_ADAPTERS` 覆盖；文件不存在时回退到内置配置。
+
+```text
+$CLI_MESH_HOME/
+  .schedule.lock
+  .slot-0
+  .slot-1
+  ...
+  sessions/
+    <session_id>/
+      session.json
+      canvases/
+        <canvas_id>/
+          canvas.json
+          nodes/
+            <node_id>/
+              meta.json
+              output.log
+              runs/
+                <run_id>/
+                  meta.json
+                  output.log
+```
+
+- 节点根目录的 `meta.json` 与 `output.log` 表示**当前尝试**；`runs/<run_id>/` 保存已归档尝试的元数据与日志快照。
+- 自动重试和手动重跑在开启新尝试前归档当前尝试。旧数据不做批量迁移；旧节点在下一次重跑时归档当时的当前文件，不反推补建已被覆盖的历史。
+- `.schedule.lock` 串行化提交、领取、重试和重跑的关键状态变更；`.slot-*` 是执行并发名额使用的文件锁，不代表固定数量的持久任务。
+- 所有 JSON 文件采用 UTF-8 编码，通过临时文件和原子 `os.replace` 落盘，并结合进程内锁与文件锁保证并发安全。
+- 时间字段使用 UTC ISO-8601 格式，例如 `2026-12-15T10:30:00Z`。
+
+---
+
+## 2. JSON 数据结构
+
+### 2.1 Session（`session.json`）
+
+```json
+{
+  "session_id": "sess_20261215_a1b2c3",
+  "title": "CLI Mesh 原型联调",
+  "initiator": "claude",
+  "pinned": false,
+  "created_at": "2026-12-15T10:00:00Z",
+  "updated_at": "2026-12-15T10:05:00Z"
+}
+```
+
+`GET /api/sessions` 列表中的每项还包含聚合统计：
+
+```json
+{
+  "session_id": "sess_20261215_a1b2c3",
+  "title": "CLI Mesh 原型联调",
+  "initiator": "claude",
+  "pinned": false,
+  "created_at": "2026-12-15T10:00:00Z",
+  "updated_at": "2026-12-15T10:05:00Z",
+  "canvas_count": 2,
+  "total_nodes": 5,
+  "done_nodes": 4,
+  "failed_nodes": 0,
+  "running_nodes": 1,
+  "blocked_nodes": 0,
+  "queued_nodes": 0,
+  "status": "running"
+}
+```
+
+- `failed_nodes` 统计执行失败数，`blocked_nodes` 统计阻塞数，`queued_nodes` 统计等待数。
+- 会话 `status` 的计算优先级：`review`（有待确认节点）> `running`（存在运行中节点）> `failed`（存在失败节点）> `blocked`（存在阻塞节点）> `queued`（存在排队节点且未全部完成）> `done`（节点数大于 0 且全部完成）> `idle`（无节点）。
+
+### 2.2 Canvas（`canvas.json`）
+
+```json
+{
+  "canvas_id": "cvs_20261215_d4e5f6",
+  "session_id": "sess_20261215_a1b2c3",
+  "name": "后端与前端并行开发",
+  "created_at": "2026-12-15T10:00:00Z",
+  "updated_at": "2026-12-15T10:05:00Z"
+}
+```
+
+### 2.3 Node（节点根目录的 `meta.json`）
+
+以下是一次自动重试后通过产物核验和验收命令的节点示例：
+
+```json
+{
+  "node_id": "node_01",
+  "session_id": "sess_20261215_a1b2c3",
+  "canvas_id": "cvs_20261215_d4e5f6",
+  "run_id": "63eb8d8c9f884f13a19df0cbfd1a2d79",
+  "attempt": 2,
+  "retry_index": 1,
+  "parent_ids": ["node_00"],
+  "layer": 1,
+  "cli": "kimi",
+  "label": "实现前端画布",
+  "prompt": "请根据 CONTRACT.md 实现 web/index.html",
+  "command": "kimi -p ... --output-format text",
+  "cwd": "/work/cli-mesh",
+  "status": "done",
+  "reason": "",
+  "verification": "passed",
+  "exit_code": 0,
+  "verify_cmd": "test -s web/index.html",
+  "verify_exit_code": 0,
+  "max_retries": 1,
+  "allow_overlap": false,
+  "timed_out": false,
+  "timeout": 1200,
+  "idle_timeout": 180,
+  "worker_pid": null,
+  "pid": null,
+  "duration_sec": 18.42,
+  "artifacts": ["web/index.html"],
+  "artifact_check": {
+    "checked": 1,
+    "verified": 1,
+    "missing": [],
+    "unchanged": []
+  },
+  "log_truncated": false,
+  "log_pruned": false,
+  "log_bytes": 4096,
+  "created_at": "2026-12-15T10:00:00Z",
+  "started_at": "2026-12-15T10:00:01Z",
+  "ended_at": "2026-12-15T10:00:19Z",
+  "updated_at": "2026-12-15T10:00:19Z"
+}
+```
+
+字段说明：
+
+- `status`：`queued` | `running` | `review` | `done` | `failed` | `blocked`。
+  - `queued`：已接受，正在等待上游、并发名额或执行领取。
+  - `running`：已取得执行名额，主命令或验收命令正在执行。
+  - `done`：主命令及所请求的产物核验、验收均通过。
+  - `failed`：主命令、产物核验、验收或调度执行失败。
+  - `blocked`：上游未通过，或等待后领取执行时发现声明产物冲突；主命令未执行。
+- `run_id`：当前尝试的标识。每次自动重试和手动重跑都会生成新值。
+- `attempt`：当前尝试序号，从 `1` 开始，在自动重试和手动重跑时递增。
+- `retry_index`：本次提交内的自动重试序号，首次执行为 `0`；手动重跑时重置为 `0`。
+- `max_retries`：失败后的额外自动重试次数，整数 `0`～`2`，默认 `0`，因此最多尝试 `1 + max_retries` 次。
+- `parent_ids`：同一画布内已经存在的父节点 ID 列表。
+- `layer`：整数拓扑层级。创建时若未显式传入，有父节点则取 `max(parent.layer) + 1`，无父节点则为 `0`。
+- `reason`：等待、失败、阻断或调度异常原因；正常执行时可为空字符串。
+- `verification`：
+  - `pending`：排队或运行中，尚无最终核验结果。
+  - `not_requested`：主命令成功，未声明产物且未提供 `verify_cmd`。
+  - `artifacts_checked`：声明产物全部通过核验，且未提供 `verify_cmd`。
+  - `passed`：验收命令通过，且验收后的产物复核通过。
+  - `failed`：产物核验、验收命令或验收后的产物复核失败。
+  - `skipped`：主命令失败、超时、节点被阻断或发生调度异常，未得到最终验收通过结果。
+- `artifact_check`：产物核验对象；未执行核验时为 `null`。其字段为：
+  - `checked`：实际检查的非空声明路径数。
+  - `verified`：新建或 SHA-256 内容摘要发生变化的普通文件数。
+  - `missing`：缺失或不是普通文件的声明路径列表。
+  - `unchanged`：内容摘要未变化的声明路径列表。
+- `verify_cmd`：可选验收 Shell 命令；`verify_exit_code` 是验收命令退出码，`exit_code` 始终属于主命令。
+- `timeout` / `idle_timeout`：本次执行采用的总运行超时和无输出空闲超时秒数，`0` 表示关闭对应超时。
+- `timed_out`：主命令或验收命令是否因超时被终止；超时不自动重试。
+- `allow_overlap`：是否显式允许与其他运行中节点并行修改同一声明产物，默认 `false`。
+- `worker_pid` / `pid`：负责调度执行的进程 PID / 外部命令进程 PID；未运行或已结束时可为 `null`。
+- `log_truncated`：当前 `output.log` 超过 2MB（`2 * 1024 * 1024` 字节）时，截断为“前 200 行 + `[... 日志超过 2MB 已自动截断 ...]` + 最近 800 行”，并置为 `true`。
+- `log_pruned`：GC 以 `prune_logs` 模式清空当前或归档日志后，在对应元数据中置为 `true`。
+- `GET /api/sessions/<session_id>` 返回的节点对象额外附带 `log_tail`（`string[]`，最近 5 行日志），不附带完整日志。
+
+### 2.4 Adapter（`config/adapters.json`）
+
+配置结构示例：
+
+```json
+{
+  "adapters": {
+    "kimi": {
+      "name": "Kimi Code",
+      "color": "#6366f1",
+      "cmd": [
+        "kimi",
+        "-p",
+        "{prompt}",
+        "--output-format",
+        "text"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 180
+    },
+    "codex": {
+      "name": "Codex",
+      "color": "#10b981",
+      "cmd": [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "-s",
+        "workspace-write",
+        "-C",
+        "{cwd}",
+        "{prompt}"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 180
+    },
+    "shell": {
+      "name": "Shell",
+      "color": "#64748b",
+      "cmd": ["/bin/zsh", "-lc", "{prompt}"],
+      "default_timeout": 600,
+      "default_idle_timeout": 120
+    }
+  }
+}
+```
+
+- `cmd` 支持字符串数组（逐元素替换 `{prompt}` 与 `{cwd}`，避免 Shell 拼接）或单个 Shell 命令模板字符串。
+- `default_timeout` 和 `default_idle_timeout` 分别提供总超时与无输出空闲超时的默认值，可由 CLI 参数覆盖；`0` 关闭对应超时。
+- 内置回退配置包含 `kimi`、`codex`、`shell`，其总超时默认值依次为 `1200`、`1200`、`600` 秒，空闲超时默认值依次为 `180`、`180`、`120` 秒。
+- 当前项目的 `config/adapters.json` 可覆盖内置值并增加其他适配器。以 `GET /api/adapters` 返回的实际生效配置为准；返回适配器还可能带有界面展示字段，如 `display_badges`。
+
+---
+
+## 3. 调度、重试与验收契约
+
+### 3.1 `run` 参数
+
+CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
+
+| 参数 | 类型与默认值 | 契约 |
+| --- | --- | --- |
+| `--background` | 开关，默认关闭 | 节点被接受后返回，由独立执行进程继续运行；适合并行派发。 |
+| `--max-retries 0..2` | 整数，默认 `0` | 失败后的最大额外自动重试次数。 |
+| `--verify-cmd CMD` | 可选字符串 | 主命令及产物核验通过后，在同一 `cwd` 以 `/bin/zsh -c` 执行验收。 |
+| `--allow-overlap` | 开关，默认关闭 | 放行本节点与其他运行中节点的声明产物路径冲突。 |
+
+原有 `--parent`、`--artifacts`、`--timeout`、`--idle-timeout`、`--cwd`、`--layer` 和 `--node-id` 继续有效。`--parent` 与 `--artifacts` 可重复使用，也可使用逗号分隔多个值；产物相对路径基于 `cwd` 解析。
+
+前台任务在 `done` 或 `review` 时 CLI 退出码为 `0`，在 `failed` 或 `blocked` 时为 `1`。后台任务被接受后，返回 `queued` 或 `running` 时 CLI 退出码为 `0`；任务最终结果需查询节点状态或运行历史。
+
+### 3.2 父依赖与阻断恢复
+
+- 每个父节点必须已经存在于**同一画布**中，节点不能依赖自身。
+- 父节点处于 `queued` 或 `running` 时，子节点保持 `queued`，`reason` 记录等待上游。
+- 只有全部父节点满足以下条件，子节点才可领取执行：
+  1. `status == "done"`；
+  2. `verification != "failed"`；
+  3. `artifact_check.missing` 和 `artifact_check.unchanged` 均为空或不存在。
+- 任一父节点为 `failed`、`blocked`、核验失败或存在缺失、未更新产物时，子节点置为 `blocked`，`verification=skipped`，不执行主命令。
+- 修复并手动重跑上游后，必须再手动重跑被阻断的下游节点；阻断状态不会自动恢复。
+
+### 3.3 并发与产物冲突
+
+- `CLI_MESH_MAX_CONCURRENT` 控制同一 `CLI_MESH_HOME` 中可同时取得的执行名额，默认 `3`，有效整数范围 `1`～`32`；超出范围或非整数会导致提交失败。
+- 该变量由**执行者进程**读取。后台 worker 继承提交方环境；使用同一数据目录的 CLI、MCP 和 HTTP 重跑进程必须采用相同配置，否则不同进程可能使用不同名额集合。
+- 默认按 `cwd` 展开并归一化声明产物的绝对路径，与同一数据目录内其他运行中节点检查冲突，范围包括其他对话和画布。
+- 提交时已经发现冲突会返回错误；等待依赖或并发名额后发现冲突，会将节点置为 `blocked`。设置 `--allow-overlap` 或对应 MCP 字段可显式跳过本节点的冲突拦截。
+- 调度锁只保护状态变更，不包裹外部命令执行；并行任务可真正同时运行。
+
+### 3.4 自动重试、手动重跑与超时
+
+- 主命令非零退出、产物核验失败或验收失败后，若 `retry_index < max_retries`，归档失败尝试、清空当前日志、生成新 `run_id`，再排队执行。
+- `attempt` 跨自动重试和手动重跑持续递增；`retry_index` 只统计本次提交内的自动重试。
+- 已成功、达到重试上限或发生超时的尝试结束本次执行。**主命令或验收命令超时不自动重试**，`timed_out=true`。
+- 手动重跑要求原节点不在 `queued` 或 `running`。它归档当前尝试、递增 `attempt`、重置 `retry_index=0` 并生成新 `run_id`；继承原命令、依赖、产物、验收与重试配置，可通过 HTTP 请求覆盖 `timeout`，`allow_overlap` 重置为 `false`。
+- 手动重跑默认禁止重叠写入，重新检查父依赖、冲突和并发名额，因此返回状态可能是 `queued`、`running` 或 `blocked`。
+
+### 3.5 严格产物内容核验与验收顺序
+
+1. 主命令开始前，对每个非空声明产物路径计算 SHA-256；不存在或不是普通文件时，执行前摘要记为 `null`。
+2. 主命令成功后，重新计算每个文件的 SHA-256。新建普通文件或前后摘要不同的文件计为 `verified`；仅修改时间、仅 `touch` 或写入相同字节均计入 `unchanged`。
+3. 任一文件缺失、不是普通文件或摘要未变，则 `verification=failed`，节点为 `failed`；全部通过且无 `verify_cmd` 时为 `verification=artifacts_checked`。
+4. 有 `verify_cmd` 时，仅在主命令和产物核验成功后，在同一 `cwd` 通过 `/bin/zsh -c` 执行，输出继续写入当前节点日志。
+5. 验收命令退出码为 `0` 时设置 `verification=passed`；若声明了产物，还会再次对照主命令前的 SHA-256 复核。验收后产物缺失或还原为原内容会改为 `verification=failed`，节点为 `failed`。
+6. 验收命令失败或超时设置 `verification=failed`，主命令的 `exit_code` 不被验收退出码覆盖。
+
+产物比较只依据文件内容摘要，不依据 mtime、文件大小或“命令写过文件”这一事实。
+
+---
+
+## 4. HTTP API 规范
+
+默认监听地址：`http://127.0.0.1:3721`。JSON 响应带 `Content-Type: application/json; charset=utf-8`。错误响应统一为 `{"error": "错误描述"}`；节点或运行记录不存在返回 HTTP 404，参数或调度校验失败返回 HTTP 400。
+
+### 4.1 `GET /`
+
+- 返回 `web/index.html`（`text/html; charset=utf-8`）。
+- 若该文件不存在，返回简短 HTML 提示页（HTTP 200）。
+
+### 4.2 `GET /api/health`
+
+```json
+{
+  "ok": true,
+  "version": "0.5.0",
+  "home": "/work/cli-mesh-data",
+  "code_mtime": 1781680800
+}
+```
+
+`home` 是当前数据根目录，`code_mtime` 是服务启动时计算的核心代码修改时间戳。
+
+### 4.3 `GET /api/adapters`
+
+返回当前生效的适配器表，例如：
+
+```json
+{
+  "adapters": {
+    "kimi": {
+      "name": "Kimi Code",
+      "color": "#6366f1",
+      "cmd": ["kimi", "-p", "{prompt}"],
+      "default_timeout": 1200,
+      "default_idle_timeout": 180
+    }
+  }
+}
+```
+
+### 4.4 `GET /api/sessions`
+
+可选查询参数：
+
+- `initiator=<string>`：精确匹配发起方，不传返回全部。
+- `sort=smart`：默认；依次按置顶优先、运行中优先、`updated_at` 倒序排列。
+- `sort=recent`：仅按 `updated_at` 倒序排列。
+
+```json
+{
+  "sessions": [
+    {
+      "session_id": "sess_01",
+      "title": "示例对话",
+      "initiator": "claude",
+      "pinned": false,
+      "created_at": "2026-12-15T10:00:00Z",
+      "updated_at": "2026-12-15T10:05:00Z",
+      "canvas_count": 1,
+      "total_nodes": 3,
+      "done_nodes": 2,
+      "failed_nodes": 0,
+      "running_nodes": 1,
+      "blocked_nodes": 0,
+      "queued_nodes": 0,
+      "status": "running"
+    }
+  ]
+}
+```
+
+### 4.5 `GET /api/sessions/<session_id>`
+
+返回指定对话及其全部画布和节点，每个节点附带最近 5 行 `log_tail`；对话不存在返回 HTTP 404。
+
+```json
+{
+  "session": {
+    "session_id": "sess_01",
+    "title": "示例对话",
+    "initiator": "claude",
+    "pinned": false,
+    "created_at": "2026-12-15T10:00:00Z",
+    "updated_at": "2026-12-15T10:05:00Z"
+  },
+  "canvases": [
+    {
+      "canvas_id": "cvs_01",
+      "session_id": "sess_01",
+      "name": "主画布",
+      "created_at": "2026-12-15T10:00:00Z",
+      "updated_at": "2026-12-15T10:05:00Z",
+      "nodes": [
+        {
+          "node_id": "node_01",
+          "parent_ids": [],
+          "layer": 0,
+          "cli": "shell",
+          "label": "初始化",
+          "status": "done",
+          "log_tail": ["line 1", "line 2"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 4.6 `GET /api/nodes/<session_id>/<canvas_id>/<node_id>/runs`
+
+返回该节点包含当前尝试的运行列表。当前项在最前且 `current=true`；归档项 `current=false`，按 `attempt` 降序排列，同序号时再按开始或创建时间、`run_id` 倒序排列。每项是对应 `meta.json` 的快照，并补充 `run_id`、规范化后的 `attempt`、`reason` 和 `current`。
+
+```json
+{
+  "runs": [
+    {
+      "node_id": "node_01",
+      "run_id": "63eb8d8c9f884f13a19df0cbfd1a2d79",
+      "attempt": 2,
+      "status": "done",
+      "verification": "passed",
+      "reason": "",
+      "current": true
+    },
+    {
+      "node_id": "node_01",
+      "run_id": "run_20261215_a1b2c3",
+      "attempt": 1,
+      "status": "failed",
+      "verification": "failed",
+      "reason": "验收失败：命令退出码 1",
+      "current": false
+    }
+  ]
+}
+```
+
+首次执行尚无归档时，列表仍包含当前项。旧节点尚无 `run_id` 时，其当前列表项使用保留值 `current`；旧节点归档时会生成运行 ID。
+
+### 4.7 `GET /api/nodes/<session_id>/<canvas_id>/<node_id>/logs`
+
+可选查询参数：
+
+- `tail=<int>`：只返回最后 N 行；不传返回完整日志，`tail=0` 返回空日志内容。
+- `run_id=<run_id>`：读取指定当前或归档尝试的日志；省略或传 `current` 读取当前日志。可与 `tail` 同时使用。
+
+```json
+{
+  "session_id": "sess_01",
+  "canvas_id": "cvs_01",
+  "node_id": "node_01",
+  "log": "line 1\nline 2\n",
+  "lines": ["line 1", "line 2"],
+  "log_truncated": false,
+  "log_pruned": false,
+  "log_bytes": 14
+}
+```
+
+读取归档日志时，日志截断、回收标记来自该次归档的 `meta.json`。指定运行不存在返回 HTTP 404。
+
+### 4.8 `POST /api/sessions/<session_id>/pin`
+
+请求体可选：`{"pinned": true}` 或 `{"pinned": false}`；空请求体自动取反。
+
+```json
+{
+  "ok": true,
+  "session_id": "sess_01",
+  "pinned": true
+}
+```
+
+### 4.9 `POST /api/sessions/<session_id>/rename`
+
+请求体：`{"title": "新的对话标题"}`。
+
+```json
+{
+  "ok": true,
+  "session_id": "sess_01",
+  "title": "新的对话标题",
+  "custom_title": true
+}
+```
+
+### 4.10 `POST /api/nodes/<session_id>/<canvas_id>/<node_id>/rerun`
+
+请求体可选：`{"timeout": 300}`，用于覆盖本次及后续重跑的总超时；其他调度规则见第 3.4 节。该接口在后台提交重跑，返回 HTTP 202，响应状态取实际节点状态：
+
+```json
+{
+  "ok": true,
+  "session_id": "sess_01",
+  "canvas_id": "cvs_01",
+  "node_id": "node_01",
+  "status": "queued",
+  "run_id": "63eb8d8c9f884f13a19df0cbfd1a2d79",
+  "attempt": 2,
+  "reason": "等待并发名额"
+}
+```
+
+`status` 也可能是 `running` 或 `blocked`。节点已经 `queued`、`running` 或 `review` 时拒绝重跑。
+
+### 4.11 `POST /api/gc`
+
+请求体字段均可选：
+
+```json
+{
+  "days": 30,
+  "max_canvases": 200,
+  "mode": "prune_logs"
+}
+```
+
+- 默认回收 30 天未更新或超出最近 200 个保留名额的画布。
+- `mode=prune_logs`：默认；清空过期画布内节点的当前及归档日志，保留元数据，并在对应元数据中设置 `log_pruned=true`。
+- `mode=delete_all`：删除过期画布目录；若对话下已无画布，则同步删除对话。
+- 始终跳过 `pinned=true` 的对话，以及含 `queued` 或 `running` 节点的画布。
+
+```json
+{
+  "ok": true,
+  "mode": "prune_logs",
+  "days": 30,
+  "max_canvases": 200,
+  "scanned_canvases": 10,
+  "affected_canvases": 2,
+  "affected_nodes": 5,
+  "deleted_sessions": 0,
+  "freed_bytes": 102400,
+  "skipped_pinned": 1,
+  "skipped_running": 1
+}
+```
+
+### 4.12 `POST /api/shutdown`
+
+请求观测台 HTTP 服务退出，返回：
+
+```json
+{
+  "ok": true,
+  "message": "server shutting down"
+}
+```
+
+---
+
+## 5. SSE 实时推送规范（`GET /api/stream`）
+
+响应头：
+
+- `Content-Type: text/event-stream; charset=utf-8`
+- `Cache-Control: no-cache`
+- `Connection: keep-alive`
+
+连接建立后立即发送一次初始事件或心跳，随后每 1 秒检测一次 `$CLI_MESH_HOME` 文件变更签名与进程内事件通知队列。
+
+检测到变更时推送：
+
+```text
+event: update
+data: {"ts": 1734258000.123, "reason": "change"}
+
+```
+
+无变更时推送心跳注释，保活但不触发前端刷新：
+
+```text
+: ping
+
+```
+
+前端监听 `update` 后按需拉取 `/api/sessions`、`/api/sessions/<session_id>` 或节点 `/logs`。运行历史通过 `/runs` 和 `logs?run_id=<run_id>` 查询。
+
+---
+
+## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
+
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.5.0`。提供四个工具：
+
+### 6.1 `create_canvas`
+
+创建或复用对话并新建画布，可选同时创建根节点。
+
+- 必填：`canvas_name`。
+- 可选：`session_id`、`title`、`initiator`（默认 `mcp`）、`canvas_id`、`root_label`、`root_prompt`、`root_node_id`（默认 `root`）。
+- 返回 `{"session": ..., "canvas": ...}`；提供 `root_label` 时还返回 `root_node`。
+
+### 6.2 `dispatch_cli`
+
+调用指定适配器执行任务，调度、重试、并发、内容核验和验收语义与 CLI `run` 相同，返回 `{"node": ...}`。
+
+| 参数 | 类型 | 必填 / 默认值 | 含义 |
+| --- | --- | --- | --- |
+| `session_id` | string | 必填 | 对话 ID。 |
+| `canvas_id` | string | 必填 | 画布 ID。 |
+| `cli` | string | 必填 | 适配器名称，如 `kimi`、`codex`、`shell`。 |
+| `label` | string | 必填 | 节点展示名称。 |
+| `prompt` | string | 必填 | 提示词或 Shell 命令。 |
+| `parent_ids` | string[] | 可选 | 同一画布内已经存在的父节点 ID。 |
+| `kimi_lane` | string | 可选 | 固定工作线，格式为 `[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}`。 |
+| `kimi_fresh` | boolean | 默认 `false` | 独立执行，不读写工作线。为真时不能指定工作线。 |
+| `background` | boolean | 默认 `false` | 后台执行；批量并行任务推荐 `true`。 |
+| `max_retries` | integer | `0`～`2`，默认 `0` | 失败后的额外自动重试次数；超时不自动重试。 |
+| `verify_cmd` | string | 可选 | 主命令及产物核验成功后的验收命令。 |
+| `cwd` | string | 可选 | 工作目录。 |
+| `idle_timeout` | integer | 可选 | 无输出空闲超时秒数，`0` 关闭。 |
+| `artifacts` | string[] | 可选 | 必须新建或内容发生变化的文件列表，并参与冲突检测。 |
+| `allow_overlap` | boolean | 默认 `false` | 允许与运行中节点并行修改同一声明文件。 |
+| `node_id` | string | 可选 | 指定节点 ID。 |
+
+派发默认返回 `view=result` 的精简回执。传 `compact` 仅取状态，传 `full` 恢复完整节点。可用 `cli=auto` 自动选择适配器，仅两个精确匹配的 Git 查询命令会交给 Shell，其他任务给 Kimi。
+
+### 6.3 `get_canvas_status`
+
+- 必填：`session_id`。
+- 可选：`canvas_id`。
+- 不传 `canvas_id` 时返回全部画布，传入时返回一个画布。默认 `view=compact`，`result` 另附交接摘要，`full` 恢复节点和日志尾部，`usage` 只读取用量。
+- 可指定 `node_ids` 和 `wait_seconds`（0 到 60），两者均要求指定画布。响应包含 `revision`，传 `since` 可等待变化。无变化时仅返回版本和 `unchanged`，等待超时另附 `timed_out`。待确认时包含 `review_pending` 和 `review_node_id`。
+
+### 6.4 `get_node_runs`
+
+| 参数 | 类型 | 必填 / 默认值 | 含义 |
+| --- | --- | --- | --- |
+| `session_id` | string | 必填 | 对话 ID。 |
+| `canvas_id` | string | 必填 | 画布 ID。 |
+| `node_id` | string | 必填 | 节点 ID。 |
+| `run_id` | string | 可选 | 要读取日志的运行 ID。 |
+| `tail` | integer | 可选 | 仅返回日志末尾 N 行。 |
+
+- 不传 `run_id`：返回 `{"runs": [...]}`，默认只返回状态，`view=full` 时与 HTTP `/runs` 相同，包含当前尝试并按运行序号降序排列。
+- 传入 `run_id`：返回该次运行日志，默认末 20 行且最多 4000 字符，仅返回 lines，`view=full` 时与 HTTP `/logs` 相同；`tail` 同时生效；`run_id="current"` 读取当前日志。
+
+工具调用结果的 `content[0].text` 是 JSON 编码的结果字符串，成功时 `isError=false`；工具执行失败时 `content[0].text` 为错误描述且 `isError=true`。

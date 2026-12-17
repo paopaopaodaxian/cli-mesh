@@ -1,0 +1,73 @@
+#!/bin/bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.kimi-code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+PYTHON_BIN="$(command -v python3)"
+PORT="${CLI_MESH_PORT:-3721}"
+NO_OPEN="${CLI_MESH_NO_OPEN:-0}"
+MESH_HOME="${CLI_MESH_HOME:-$HOME/.cli-mesh}"
+SCRIPT_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+if [ ! -f "$SCRIPT_DIR/cli_mesh.py" ]; then
+  SCRIPT_DIR="${CLI_MESH_PROJECT_DIR:-$SCRIPT_DIR}"
+  test -f "$SCRIPT_DIR/cli_mesh.py" || { echo "请将 CLI Mesh.app 放在项目根目录，或设置 CLI_MESH_PROJECT_DIR。" >&2; exit 1; }
+fi
+HEALTH_URL="http://127.0.0.1:${PORT}/api/health"
+SHUTDOWN_URL="http://127.0.0.1:${PORT}/api/shutdown"
+
+mkdir -p "${MESH_HOME}"
+
+DISK_MTIME="$("$PYTHON_BIN" -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]) / "core"; print(max((int(f.stat().st_mtime) for f in p.glob("*.py") if f.is_file()), default=0))' "$SCRIPT_DIR")"
+
+HEALTH_JSON="$(/usr/bin/curl -sf --noproxy 127.0.0.1 --max-time 1 "${HEALTH_URL}" 2>/dev/null || true)"
+NEED_START=0
+
+if [ -z "${HEALTH_JSON}" ]; then
+  NEED_START=1
+else
+  RUNNING_MTIME="$("$PYTHON_BIN" -c 'import json, sys; d = json.loads(sys.argv[1]); print(d.get("code_mtime", 0))' "${HEALTH_JSON}" 2>/dev/null || echo 0)"
+  if [ "${RUNNING_MTIME}" != "${DISK_MTIME}" ]; then
+    # 检测到后台跑的是旧版进程，先尝试优雅关停；若旧版不支持 /api/shutdown 则按端口兜底 TERM
+    /usr/bin/curl -sf --noproxy 127.0.0.1 --max-time 2 -X POST "${SHUTDOWN_URL}" >/dev/null 2>&1 || true
+    for _ in $(seq 1 10); do
+      if ! /usr/bin/curl -sf --noproxy 127.0.0.1 --max-time 1 "${HEALTH_URL}" >/dev/null 2>&1; then
+        break
+      fi
+      /bin/sleep 0.15
+    done
+    if /usr/bin/curl -sf --noproxy 127.0.0.1 --max-time 1 "${HEALTH_URL}" >/dev/null 2>&1; then
+      OLD_PIDS="$(/usr/sbin/lsof -tiTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null || true)"
+      if [ -n "${OLD_PIDS}" ]; then
+        kill -TERM ${OLD_PIDS} 2>/dev/null || true
+        /bin/sleep 0.4
+      fi
+    fi
+    NEED_START=1
+  fi
+fi
+
+if [ "${NEED_START}" = "1" ]; then
+  LOG_FILE="${MESH_HOME}/server.log"
+  if [ -f "${LOG_FILE}" ]; then
+    LOG_SIZE="$(/usr/bin/stat -f%z "${LOG_FILE}" 2>/dev/null || echo 0)"
+    if [ "${LOG_SIZE}" -gt 5242880 ]; then
+      /usr/bin/tail -n 500 "${LOG_FILE}" > "${LOG_FILE}.tmp" && /bin/mv "${LOG_FILE}.tmp" "${LOG_FILE}"
+    fi
+  fi
+  # Detach the dashboard from the transient launcher process group.
+  "$PYTHON_BIN" -c '
+import subprocess, sys
+subprocess.Popen([sys.executable, sys.argv[1], "serve", "--host", "127.0.0.1", "--port", sys.argv[2]],
+                 stdin=subprocess.DEVNULL, start_new_session=True)
+' "${SCRIPT_DIR}/cli_mesh.py" "${PORT}" >> "${LOG_FILE}" 2>&1
+  for _ in $(seq 1 25); do
+    if /usr/bin/curl -sf --noproxy 127.0.0.1 --max-time 1 "${HEALTH_URL}" >/dev/null 2>&1; then
+      break
+    fi
+    /bin/sleep 0.2
+  done
+fi
+
+if [ "${NO_OPEN}" != "1" ]; then
+  /usr/bin/open "http://127.0.0.1:${PORT}"
+fi

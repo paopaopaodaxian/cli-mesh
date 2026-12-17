@@ -1,0 +1,99 @@
+{
+  "adapters": {
+    "kimi": {
+      "name": "Kimi Code",
+      "color": "#6366f1",
+      "cmd": [
+        "kimi",
+        "-p",
+        "{prompt}",
+        "--output-format",
+        "text"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
+    "codex": {
+      "name": "Codex",
+      "color": "#10b981",
+      "cmd": [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "-s",
+        "workspace-write",
+        "-C",
+        "{cwd}",
+        "{prompt}"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
+    "claude": {
+      "name": "Claude Code",
+      "color": "#d97706",
+      "cmd": [
+        "claude",
+        "-p",
+        "{prompt}",
+        "--permission-mode",
+        "bypassPermissions"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
+    "qwen": {
+      "name": "Qwen Code",
+      "color": "#8b5cf6",
+      "cmd": [
+        "qwen",
+        "-p",
+        "{prompt}",
+        "--yolo"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
+    "gemini": {
+      "name": "Gemini CLI",
+      "color": "#3b82f6",
+      "cmd": [
+        "gemini",
+        "-p",
+        "{prompt}",
+        "--yolo"
+      ],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
+    "shell": {
+      "name": "Shell",
+      "color": "#64748b",
+      "cmd": [
+        "/bin/zsh",
+        "-lc",
+        "{prompt}"
+      ],
+      "default_timeout": 600,
+      "default_idle_timeout": 180
+    }
+  },
+  "display_badges": {
+    "Antigravity": {
+      "name": "Antigravity",
+      "color": "#0ea5e9"
+    },
+    "subagent:self": {
+      "name": "Subagent (Self)",
+      "color": "#ec4899"
+    },
+    "subagent:research": {
+      "name": "Subagent (Research)",
+      "color": "#14b8a6"
+    },
+    "subagent:browser": {
+      "name": "Subagent (Browser)",
+      "color": "#f97316"
+    }
+  }
+}

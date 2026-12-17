@@ -1,0 +1,26 @@
+# 本地运行数据和日志
+.cli-mesh/
+*.log
+*.db
+*.sqlite*
+config/*.local.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python 和测试缓存
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# macOS 和编辑器
+.DS_Store
+._*
+.idea/
+.vscode/

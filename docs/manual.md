@@ -1,0 +1,353 @@
+# CLI Mesh 使用手册
+
+[返回项目首页](../README.md) · [运行免模型示例](../examples/demo.py)
+
+## 0.5 · Kimi 接着上次的任务做
+
+Codex 和 Antigravity（AGY）派发相关任务时，默认按主控对话和工作目录续用 Kimi 会话。每次派发仍有自己的节点、日志、用量和验收结果。在卡片上看工作线和轮次，点开可查看会话 ID 与选择原因。
+
+并行任务可自动分开，也可以指定 `--kimi-lane ui` 或 `--kimi-lane backend`。独立检查使用 `--kimi-fresh`。跨画布也能续接，同一对话同一目录下不希望混用的任务请显式分开。升级后刷新观测台，并让两个客户端重新连接 CLI Mesh MCP 以加载新参数。
+
+[0.5 使用指南](../V0.5.md) · [实测结果与复测方法](token-benchmark-0.5.md) · [接口约定](../CONTRACT.md)
+
+## 0.4 · 减少主控上下文占用
+
+[使用指南和自测](../V0.4.md) · [接口约定](../CONTRACT.md)
+
+Codex 和 Antigravity（AGY）可以分别担任主控，负责拆分、决策和验收。日常状态只返回任务进度，交付摘要和完整日志按需读取。批量派发后用一次等待替代反复查询。观测台仍保留依赖图、各轮日志和审批，在对话标题旁点击「Token 用量」可查看主控记录与派发任务的独立统计。
+
+从 0.3 升级后，刷新网页并重新连接两个客户端的 CLI Mesh MCP 服务。依赖完整节点或历史数据的脚本请显式传 `view="full"` 或 `--view full`。
+
+## 首次运行
+
+当前版本在 macOS 上验收，建议使用 Python 3.11 或更新版本。Git 隔离模式需要安装 Git。在项目根目录运行 `python3 cli_mesh.py serve`，打开 [本机观测台](http://127.0.0.1:3721)。也可以双击根目录里的 `CLI Mesh.app`，请将它和项目文件放在一起。
+
+Kimi 优先使用 PATH 中的 `kimi`，找不到时尝试 `~/.kimi-code/bin/kimi`。如需自定义适配器，可复制 `config/adapters.json` 为 `config/adapters.local.json`，将环境变量 `CLI_MESH_ADAPTERS` 指向副本的绝对路径。
+
+只运行可信任务。部分适配器默认允许自动执行命令，请在使用前检查配置。不要把观测台暴露到公网。运行数据默认在 `~/.cli-mesh`，请勿将日志、对话或登录凭据提交到仓库。
+
+本地回归可执行 `CLI_MESH_DISABLE_AGY_SYNC=1 python3 -B -m unittest discover -s tests -v`。
+
+## 对话名称
+
+观测台按对话 ID 同步 Codex 侧栏名称。改名后，运行中的观测台会在下一轮同步时刷新，通常约 3 秒。若你在 CLI Mesh 里手动重命名，该名称只在本地生效，优先于 Codex 名称。画布名称仍用于区分同一对话下的不同任务。
+
+## 从 0.2 升级
+
+[0.3 使用指南与可运行示例](../V0.3.md) 介绍了成果交接、独立 Git 副本、集中复验和人工确认。默认沿用共享目录。需要控制代码写回时，请先派发 isolated 节点，再用 integration 节点复验，在观测台「待确认」查看差异。已连接的 MCP 客户端需重连一次才能发现新参数。
+
+## 从 0.1 升级
+
+原有对话和画布可直接打开。观测台刷新后，点开任务卡片可查看各轮日志。已建立的 MCP 连接需要重新连接才能发现新增参数和历史工具。旧版仍在运行的任务应先结束，再用新版接手。
+
+同步调用仍为默认值。批量派发时设置 `background=true`，保存返回的 `node_id`，由 `get_canvas_status` 查询最终结果。只把本轮必须新建或改变内容的文件写入 `artifacts`。只读检查可以用 `verify_cmd` 指定验收条件。
+
+重试会重新执行原命令，对发送、发布等不可重复的操作请保留默认的零次重试。每轮单独核验并保存日志，验收命令应只读。不要把模型输出直接拼进命令。
+
+## 命令行示例
+
+以下命令均在项目根目录执行。
+
+### 启动观测台
+
+```bash
+python3 cli_mesh.py serve
+```
+
+打开 <http://127.0.0.1:3721>。服务默认只监听本机，可用 `--host` 和 `--port` 修改。
+
+### 建对话与多个画布
+
+另开一个终端。第一条命令创建对话 `demo` 和主画布，第二条在同一对话中追加调研画布：
+
+```bash
+python3 cli_mesh.py new-canvas \
+  --session-id demo --title "多 CLI 联调" --initiator claude \
+  --canvas-id main --name "主画布" --cwd "$PWD"
+
+python3 cli_mesh.py new-canvas \
+  --session-id demo --canvas-id research --name "调研画布"
+```
+
+省略 `--session-id` 或 `--canvas-id` 时会自动生成 ID，命令输出为对应 JSON。
+
+### 记录主控节点
+
+主控节点用于记录发起方的任务说明，也可作为后续节点的父节点：
+
+```bash
+python3 cli_mesh.py record-node \
+  --session-id demo --canvas-id main --node-id root \
+  --cli claude --label "主控：拆解与汇总" \
+  --prompt "协调 Kimi、Codex 与 Shell 完成任务" \
+  --status done --cwd "$PWD" --log "主控节点已记录"
+```
+
+新建画布时传入 `--root-label "主控：拆解与汇总"`，也可以直接创建名为 `root` 的根节点。
+
+### 派发 Kimi / Codex / Shell 任务
+
+```bash
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id main --cli kimi \
+  --label "Kimi 分析契约" --prompt "阅读 CONTRACT.md，列出核心数据结构" \
+  --parent root --cwd "$PWD"
+
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id research --cli codex \
+  --label "Codex 检查入口" --prompt "阅读 cli_mesh.py，总结各子命令用途" \
+  --cwd "$PWD"
+
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id main --cli shell \
+  --label "检查运行环境" --prompt "pwd && python3 --version" \
+  --parent root --cwd "$PWD"
+```
+
+默认情况下，`run` 等待任务结束并输出节点 JSON，日志同时写入节点并显示在观测台。多个父节点可写成 `--parent node_a,node_b`，产物可用 `--artifacts path/a,path/b` 声明。
+
+需要并行时，可在同一终端为多条命令加上 `--background`；命令在节点被接受后立即返回，独立执行进程继续运行：
+
+```bash
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id main --cli shell \
+  --node-id scan_a --label "扫描 A" --prompt "sleep 1; echo A > a.txt" \
+  --artifacts a.txt --cwd "$PWD" --background
+
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id main --cli shell \
+  --node-id scan_b --label "扫描 B" --prompt "sleep 1; echo B > b.txt" \
+  --artifacts b.txt --cwd "$PWD" --background
+```
+
+`run` 输出节点 JSON；前台任务在 `done` 或等待确认的 `review` 时退出码为 0，`failed` 或 `blocked` 时为 1。后台任务被接受后，若返回状态为 `queued` 或 `running`，退出码为 0。
+
+## 调度、重试与验收
+
+### `run` 参数
+
+| 参数 | 含义 |
+| --- | --- |
+| `--kimi-lane NAME` | 固定 Kimi 工作线。同名任务互斥，如需指定顺序请同时声明上游。 |
+| `--kimi-fresh` | 独立执行，不读取或更新已有工作线。与上一参数互斥。 |
+| `--background` | 后台执行，节点被接受后即返回；批量并行任务推荐使用。 |
+| `--max-retries 0..2` | 失败后的最大自动重试次数，默认 `0`；最多执行 `1 + max_retries` 次。 |
+| `--verify-cmd CMD` | 主命令及产物核验通过后，在同一工作目录用 `/bin/zsh -c` 执行验收命令。 |
+| `--allow-overlap` | 显式允许与其他运行中节点并行修改同一声明产物；默认禁止。 |
+| `--parent ID[,ID...]` | 声明同一画布内已存在的父节点，可重复使用此参数。 |
+| `--artifacts PATH[,PATH...]` | 声明需要核验或参与冲突检测的产物，可重复使用此参数；相对路径基于 `--cwd`。 |
+| `--timeout SEC` | 覆盖适配器的总运行超时；持续输出或更新产物时可按运行器规则延期，`0` 关闭。 |
+| `--idle-timeout SEC` | 覆盖适配器的无输出空闲超时，`0` 关闭。 |
+
+### 父依赖、并发与产物冲突
+
+- `run` 的父节点必须在同一画布中已经存在。全部父节点为 `done` 且未带失败核验、缺失产物或未更新产物时，子节点才可运行。
+- 已提交执行的父节点仍在 `queued` 或 `running` 时，子节点保持 `queued`；任一父节点失败、被阻断或未通过验收时，子节点变为 `blocked`，不会执行主命令。
+- 修复并手动重跑失败的上游后，还需手动重跑被阻断的下游节点来恢复流程；已阻断节点不会自动恢复。
+- `CLI_MESH_MAX_CONCURRENT` 控制同一数据目录内同时执行的任务数，默认 `3`，有效范围 `1`～`32`。等待依赖或并发名额的节点为 `queued`。
+- 该环境变量由实际执行任务的进程读取，后台 worker 继承提交进程的环境。使用同一个 `CLI_MESH_HOME` 的 CLI、MCP 和 HTTP 重跑进程必须设置相同值。
+- 默认按归一化后的产物绝对路径检查同一数据目录内的运行中节点，包括其他对话和画布。冲突会在提交时被拒绝，或在等待后的执行领取阶段将节点标记为 `blocked`；`--allow-overlap` 可显式放行。
+
+### 重试、产物核验与验收字段
+
+每次执行尝试都有新的 `run_id`，`attempt` 从 1 开始递增，`retry_index` 记录本次提交内已重试的序号。进程非零退出、产物核验失败或验收命令失败都可按 `--max-retries` 自动重试；**超时不自动重试**，超时节点设置 `timed_out=true`。手动重跑仍可继续。
+
+产物核验严格比较执行前后文件的 **SHA-256（sha256）内容摘要**，不以修改时间代替内容差异：
+
+- 新文件或内容摘要变化的普通文件计为已更新；仅 `touch`、改写相同字节，仍为未更新。
+- 任一声明产物缺失、不是普通文件或内容未变化，节点为 `failed`，`verification=failed`。
+- 全部声明产物通过且没有 `verify_cmd` 时，`verification=artifacts_checked`。
+- `verify_cmd` 只有在主命令成功且产物核验通过后才会执行；其退出码记录在 `verify_exit_code`，主命令退出码仍在 `exit_code`。验收通过为 `verification=passed`，失败为 `failed`，最终节点相应为 `done` 或 `failed`。验收后还会对照主命令前的摘要复核产物，产物缺失或还原为原内容也判为失败。
+
+节点的 `status` 为 `queued`、`running`、`review`、`done`、`failed` 或 `blocked`；`reason` 记录等待、失败或阻断原因。`verification` 还可能是 `pending`（等待或运行中）、`not_requested`（未请求核验）或 `skipped`（主命令失败、超时、阻断或调度异常）。`artifact_check` 中的 `checked`、`verified`、`missing`、`unchanged` 给出产物核验明细。完整定义见 [CONTRACT.md](../CONTRACT.md)。
+
+### 可复制的并行后验收示例
+
+以下示例只使用 Shell，并把数据和工作文件放在两个新建的临时目录中。两个父任务互相等待对方的启动标记，以模拟并行；子任务等待两者完成后合并产物并执行验收：
+
+```bash
+set -e
+export CLI_MESH_HOME="$(mktemp -d "${TMPDIR:-/tmp}/cli-mesh-data.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cli-mesh-work.XXXXXX")"
+export CLI_MESH_MAX_CONCURRENT=3
+
+python3 cli_mesh.py new-canvas \
+  --session-id demo_020 --canvas-id main --name "0.2.0 并行验收" \
+  --initiator shell
+
+python3 cli_mesh.py run \
+  --session-id demo_020 --canvas-id main --cli shell \
+  --node-id parent_a --label "并行父任务 A" --cwd "$WORK_DIR" \
+  --prompt ': > a.started; for i in {1..100}; do [ -f b.started ] && break; sleep 0.05; done; [ -f b.started ] || exit 1; printf "alpha\n" > a.txt' \
+  --artifacts a.txt --background --timeout 30
+
+python3 cli_mesh.py run \
+  --session-id demo_020 --canvas-id main --cli shell \
+  --node-id parent_b --label "并行父任务 B" --cwd "$WORK_DIR" \
+  --prompt ': > b.started; for i in {1..100}; do [ -f a.started ] && break; sleep 0.05; done; [ -f a.started ] || exit 1; printf "beta\n" > b.txt' \
+  --artifacts b.txt --background --timeout 30
+
+python3 cli_mesh.py run \
+  --session-id demo_020 --canvas-id main --cli shell \
+  --node-id accept --label "并行后验收" --cwd "$WORK_DIR" \
+  --parent parent_a,parent_b \
+  --prompt 'cat a.txt b.txt > result.txt' \
+  --artifacts result.txt \
+  --verify-cmd 'test "$(cat result.txt)" = "$(printf "alpha\nbeta")"'
+
+python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+
+nodes = Path(os.environ["CLI_MESH_HOME"]) / "sessions/demo_020/canvases/main/nodes"
+expected = {
+    "parent_a": "artifacts_checked",
+    "parent_b": "artifacts_checked",
+    "accept": "passed",
+}
+for node_id, verification in expected.items():
+    meta = json.loads((nodes / node_id / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "done", meta
+    assert meta["verification"] == verification, meta
+    print(node_id, meta["status"], meta["verification"], meta["run_id"])
+PY
+```
+
+最后三条输出应分别为两个父任务的 `done artifacts_checked` 和验收节点的 `done passed`。合并结果位于 `$WORK_DIR/result.txt`。
+
+### 运行历史与手动重跑
+
+节点根目录的 `meta.json` 和 `output.log` 始终表示当前尝试。自动重试或手动重跑前，当前尝试会归档到：
+
+```text
+runs/<run_id>/meta.json
+runs/<run_id>/output.log
+```
+
+旧数据不做批量迁移；旧节点在下一次重跑时归档当时的当前文件，已被覆盖的历史不会反推补建。
+
+- `GET /api/nodes/<session_id>/<canvas_id>/<node_id>/runs` 返回包含当前尝试的运行列表，按 `attempt` 降序排列。
+- `GET /api/nodes/<session_id>/<canvas_id>/<node_id>/logs?run_id=<run_id>` 读取指定尝试的日志；省略 `run_id` 时读取当前日志，仍可结合 `tail` 使用。
+- `POST /api/nodes/<session_id>/<canvas_id>/<node_id>/rerun` 手动重跑原节点，可传 `{"timeout": 300}` 覆盖总超时。节点已在 `queued` 或 `running` 时不能重跑。
+
+## 扩展多 CLI 适配表
+
+适配表位于 `config/adapters.json`。当前配置包含 `kimi`、`codex`、`claude`、`qwen`、`gemini` 和 `shell`；文件不存在时回退到内置的 `kimi`、`codex`、`shell`。
+
+每个适配器的字段如下：
+
+| 字段 | 用途 |
+| --- | --- |
+| `name` | 界面显示名称 |
+| `color` | 节点标识颜色 |
+| `cmd` | 命令模板，支持 `{prompt}` 和 `{cwd}` 占位符 |
+| `default_timeout` | 默认总超时秒数，可被 `run --timeout` 覆盖 |
+| `default_idle_timeout` | 默认无输出空闲超时秒数，可被 `run --idle-timeout` 覆盖 |
+
+在已有 `adapters` 对象中追加一项即可扩展。例如：
+
+```json
+{
+  "adapters": {
+    "mycli": {
+      "name": "My CLI",
+      "color": "#0ea5e9",
+      "cmd": ["mycli", "run", "--cwd", "{cwd}", "{prompt}"],
+      "default_timeout": 600,
+      "default_idle_timeout": 180
+    }
+  }
+}
+```
+
+实际编辑时保留已有适配器，并按本机情况修改可执行文件路径。随后即可使用：
+
+```bash
+python3 cli_mesh.py run \
+  --session-id demo --canvas-id main --cli mycli \
+  --label "新 CLI 任务" --prompt "执行任务说明" --cwd "$PWD"
+```
+
+`cmd` 推荐使用字符串数组：各参数独立替换，不经过 shell 拼接；也支持单个 shell 命令字符串。可用环境变量 `CLI_MESH_ADAPTERS` 指定另一份适配表。保存后访问 `GET /api/adapters` 可检查当前生效配置；返回值还可能包含仅用于界面标识的 `display_badges`。
+
+## MCP Server 接入
+
+CLI Mesh 0.5.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+
+只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
+
+### Codex
+
+在 `~/.codex/config.toml` 中添加或更新这一节。
+
+```toml
+[mcp_servers.cli-mesh]
+command = "python3"
+args = ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
+```
+
+### Antigravity 和其他 JSON 客户端
+
+```json
+{
+  "mcpServers": {
+    "cli-mesh": {
+      "command": "python3",
+      "args": ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
+    }
+  }
+}
+```
+
+各客户端的接入位置：
+
+- **Antigravity**：在 MCP 设置中打开原始配置，将上述 `mcpServers` 项合并到 `~/.gemini/config/mcp_config.json`。
+- **Cursor**：将上述配置写入全局 `~/.cursor/mcp.json`，或项目的 `.cursor/mcp.json`。
+- **Claude Code**：可将同一配置写入项目 `.mcp.json`，也可直接执行：
+
+  ```bash
+  claude mcp add cli-mesh -- python3 /absolute/path/cli-mesh/cli_mesh.py mcp
+  ```
+
+如果客户端找不到 Python，将 `command` 改为 `python3` 的绝对路径。重载 MCP 配置后可使用四个工具：
+
+1. `create_canvas`：建对话和画布，可选创建根节点。
+2. `dispatch_cli`：派发任务。除原有参数外，支持 `background`（默认 `false`）、`max_retries`（整数 `0`～`2`，默认 `0`）、`verify_cmd`，以及 `allow_overlap`（默认 `false`）；并行派发推荐 `background=true`。
+3. `get_canvas_status` 默认只返回精简状态。用 `wait_seconds` 等待，用 `view="result"` 取交接，用 `view="usage"` 查用量。
+4. `get_node_runs`：查询运行历史；必填 `session_id`、`canvas_id`、`node_id`，不传 `run_id` 返回包含当前尝试的降序列表，传入 `run_id` 默认返回最后 20 行，可用 `tail` 限制末尾行数。
+
+`dispatch_cli` 的依赖、重试、并发、产物内容核验和验收规则与 CLI `run` 相同。
+
+## 日志截断与回收
+
+### 单节点日志截断
+
+每个节点当前尝试的输出保存在 `output.log`。日志超过 **2MB（`2 * 1024 * 1024` 字节）** 时自动截断，只保留：
+
+1. 开头 200 行；
+2. 标记 `[... 日志超过 2MB 已自动截断 ...]`；
+3. 最近 800 行。
+
+截断后，对应 `meta.json` 中的 `log_truncated` 设为 `true`，中间内容不再保留。
+
+### 执行 GC
+
+默认回收 30 天未更新或超出 200 个保留名额的画布：
+
+```bash
+python3 cli_mesh.py gc --days 30 --max-canvases 200 --mode prune_logs
+```
+
+GC 按画布更新时间从新到旧排序，超过 `days` 或排在 `max_canvases` 之后即视为过期。两种模式：
+
+- `prune_logs`：默认模式，清空过期画布内的当前及归档节点日志，保留对话、画布和节点元数据，并设置 `log_pruned=true`。
+- `delete_all`：删除过期画布目录；对话下没有画布时一并删除对话。
+
+```bash
+python3 cli_mesh.py gc --days 30 --max-canvases 200 --mode delete_all
+```
+
+**置顶保护：**在界面将对话置顶后，其 `pinned=true`，GC 始终跳过该对话下的全部画布；含 `queued` 或 `running` 节点的画布也始终跳过。
+
+数据默认保存在 `~/.cli-mesh`，可用环境变量 `CLI_MESH_HOME` 修改。更完整的存储结构、HTTP API、SSE 格式及调度契约见 [CONTRACT.md](../CONTRACT.md)。
