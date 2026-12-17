@@ -626,48 +626,91 @@
     .agent-view #logContent,.agent-view #promptContent { font-family:var(--font); font-size:13px; }
     .agent-view #logContent { background:#f4f3ff; border-color:#e4e1ff; color:#312c64; }
     .agent-view #promptContent.placeholder { font-style:normal; color:var(--muted); }
-    .session-board { padding:20px 24px 40px; max-width:1800px; margin:auto; }
-    .board-controller { position:relative; display:flex; align-items:center; gap:16px; min-height:66px; padding:14px 18px; border:1px solid #c7c2fd; border-radius:13px; color:#413a8b; background:linear-gradient(115deg,#f0edff,#fff 78%); box-shadow:0 3px 12px #5448c210; }
-    .board-owner { display:flex; align-items:center; gap:9px; color:var(--accent-dark); font-size:15px; }
-    .board-owner .icon { width:22px; height:22px; }
+    .mesh-surface { position:absolute; inset:0; overflow:clip; user-select:none; touch-action:none; cursor:grab; background:#f8f9fc radial-gradient(#d9deea .85px,transparent .85px) 0 0 / 19px 19px; }
+    .mesh-surface.dragging { cursor:grabbing; }
+    .mesh-world { position:absolute; left:0; top:0; transform-origin:0 0; }
+    .mesh-world .edge,.mesh-rail { vector-effect:none; }
+    .mesh-rail { fill:none; stroke:#9186ee; stroke-width:1.7; stroke-dasharray:5 4; stroke-linejoin:round; }
+    .mesh-world .edge { stroke-linejoin:round; }
+    .board-controller,.task-group { position:absolute; background:white; border-radius:15px; box-shadow:0 4px 12px #25254c08; }
+    .board-controller { padding:20px 17px; border:1px solid #bdb5fa; color:#554acb; background:linear-gradient(120deg,#efedff,#fff); }
+    .board-owner { display:flex; gap:8px; align-items:center; font-size:14px; }
+    .board-owner .icon { width:20px; height:20px; }
     .board-meta,.board-done { font-size:12px; }
-    .board-controller .dispatch-track { margin:0 0 0 auto; width:clamp(70px,14%,220px); height:6px; }
-    .board-action,.group-issue { border:0; background:transparent; color:var(--accent-dark); font-size:11px; font-weight:550; white-space:nowrap; line-height:1.5; padding:5px 7px; border-radius:6px; }
+    .board-meta { margin:10px 0 15px; color:#6b659a; }
+    .board-controller .dispatch-track { margin:0 0 10px; }
+    .board-action,.group-issue { border:0; background:transparent; color:var(--accent-dark); font-size:11px; font-weight:550; white-space:nowrap; padding:5px 6px; border-radius:6px; }
     .board-action:hover { background:var(--accent-soft); }
     .board-action.push { margin-left:auto; }
-    .task-group { position:relative; margin:13px 0 0 37px; border:1px solid var(--line); border-radius:12px; background:#fff; box-shadow:0 2px 6px #25245905; }
-    .task-group.expanded { border-color:#cecafa; box-shadow:0 3px 12px #25245908; }
-    .task-group::before,.task-group::after { content:""; position:absolute; left:-15px; border-left:2px dashed #b6aff4; }
-    .task-group::before { top:-15px; height:42px; width:14px; border-bottom:2px dashed #b6aff4; border-bottom-left-radius:9px; }
-    .task-group:not(:last-child)::after { top:18px; bottom:-1px; }
-    .group-head,.group-toggle,.group-upstream { display:flex; align-items:center; gap:10px; min-width:0; }
-    .group-head { padding:0 12px 0 0; gap:5px; }
-    .group-toggle { flex:1; min-height:54px; padding:10px 9px 10px 14px; text-align:left; background:none; border:0; color:var(--ink); }
-    .group-toggle:hover .group-name { color:var(--accent-dark); }
-    .group-toggle>.icon { width:16px; height:16px; color:var(--muted); flex:none; }
-    .expanded .group-toggle>.icon { transform:rotate(90deg); color:var(--accent); }
-    .group-name { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-size:13px; }
-    .group-parallel { flex:none; font-size:11px; color:var(--accent-dark); background:var(--accent-soft); padding:3px 6px; border-radius:6px; }
-    .group-count { margin-left:auto; font-variant-numeric:tabular-nums; font-size:12px; color:var(--muted); }
     .group-issue { color:#ab4309; background:#fff4de; }
+    .group-issue:hover { background:#ffeac5; }
+    .task-group { border:1px solid #dce2ed; }
+    .task-group:hover { border-color:#b2aae9; }
+    .task-group.expanded { background:#eef1f980; border:1px solid #cfd6e8; }
+    .task-group.live { border-color:#afa6fa; background:#f1f0ff; }
+    .mesh-world .node-card { z-index:3; }
+    .group-head { width:296px; position:relative; z-index:2; padding:12px 14px 0; }
+    .group-toggle,.group-info,.group-progress { display:flex; align-items:center; gap:7px; font-size:11px; }
+    .group-toggle { width:100%; height:25px; border:0; color:var(--ink); background:transparent; padding:0; }
+    .group-name { font-size:14px; white-space:nowrap; }
+    .group-toggle:hover .group-name { color:var(--accent-dark); }
+    .group-toggle>.icon { width:14px; height:14px; color:var(--accent); flex:none; }
+    .expanded .group-toggle>.icon { transform:rotate(90deg); }
+    .group-time,.group-agents { color:var(--muted); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    .group-toggle .status-chip { margin-left:auto; flex:none; }
+    .group-info { height:32px; margin-top:4px; gap:5px; }
+    .group-agents { margin-right:auto; font-size:12px; }
+    .group-count { color:#57657b; font-size:12px; margin-right:3px; }
     .group-source { color:var(--muted); }
-    .group-graph { position:relative; overflow:auto; border-top:1px solid #ecebfc; background:#fafbff; border-radius:0 0 12px 12px; scrollbar-width:thin; scrollbar-color:#c9cde0 transparent; }
-    .group-upstream { padding:4px 14px; gap:5px; color:var(--muted); font-size:11px; background:#f7f8fc; }
-    .group-upstream>:not(:first-child) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
-    .group-upstream>:first-child { flex:none; }
-    .group-graph.parallel { display:grid; grid-template-columns:repeat(auto-fit, minmax(244px,1fr)); gap:12px 18px; padding:0 18px 18px; }
-    .parallel-task { position:relative; display:flex; justify-content:center; min-width:0; padding-top:30px; }
-    .parallel-task .node-card { position:relative; width:100%; max-width:350px; }
-    .parallel-task svg.edges { left:calc(50% - 6px); }
-    .task-group:not(.expanded) .group-head { background:linear-gradient(100deg,#fff,#fcfcff); border-radius:12px; }
-    .group-graph .dispatch-label { background:#fafbff; }
-    @media (max-width:1000px) {
-      .session-board { padding:14px 12px 24px; }
-      .task-group { margin-left:22px; }
-      .board-controller { gap:8px; flex-wrap:wrap; padding:10px; }
-      .group-head { flex-wrap:wrap; padding-right:6px; }
-      .group-toggle { padding-left:8px; gap:6px; }
+    .group-progress { padding:12px 15px; gap:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .group-progress .dispatch-track { margin:0; flex:1; }
+    .group-progress .dispatch-track span { background:#9d95ec; }
+    .mesh-controls,.mesh-map { position:absolute; z-index:5; bottom:17px; border:1px solid #d9deeb; background:#fffffff5; border-radius:12px; box-shadow:0 4px 16px #2938550d; cursor:default; }
+    .mesh-controls { left:18px; display:flex; padding:5px; gap:2px; }
+    .mesh-controls button { padding:0 10px; font-weight:550; background:none; color:#465269; font-size:12px; height:30px; border:0; border-radius:7px; white-space:nowrap; }
+    .mesh-controls .mesh-step { font-size:18px; width:30px; padding:0; }
+    .mesh-controls .mesh-percent { width:55px; font-variant-numeric:tabular-nums; padding:0; }
+    .mesh-controls button:hover { background:#f2f4fa; }
+    .mesh-controls .mesh-follow[aria-pressed=true] { color:#554ad1; background:#efedff; }
+    .mesh-follow::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 6px 2px 0; background:#b3bdce; }
+    .mesh-follow[aria-pressed=true]::before { background:var(--accent); }
+    .mesh-map { right:18px; width:180px; height:92px; cursor:crosshair; }
+    .graph-viewport { container-type:inline-size; }
+    @container (max-width:750px) { .mesh-map { width:118px; height:60px; bottom:8px; } }
+    .mesh-world.distant .board-owner { font-size:0; }
+    .mesh-world.distant .board-owner::after { content:"主控"; font-size:34px; }
+    .mesh-world.distant .board-owner .icon { width:32px; height:32px; }
+    .mesh-world.distant .board-meta,.mesh-world.distant .board-done,
+    .mesh-world.distant .group-time,.mesh-world.distant .group-info,
+    .mesh-world.distant .group-toggle .icon,.mesh-world.distant .group-progress>span { display:none; }
+    .mesh-world.distant .board-controller .dispatch-track { height:12px; margin-top:30px; }
+    .mesh-world.distant .group-toggle { height:60px; justify-content:space-between; padding:0 12px; }
+    .mesh-world.distant .group-name { font-size:32px; }
+    .mesh-world.distant .group-toggle::after { content:attr(data-count); font-size:27px; font-weight:600; color:#54637c; }
+    .mesh-world.distant .group-toggle .status-chip { order:1; margin-left:0; }
+    .mesh-world.distant .edge,.mesh-world.distant .mesh-rail { stroke-width:3; }
+    .mesh-world.distant .group-toggle { gap:14px; }
+    .mesh-world.distant .group-toggle .status-chip { width:34px; height:34px; padding:0; font-size:0; }
+    .mesh-world.distant .status-chip::before { width:100%; height:100%; }
+    .mesh-world.distant .with-issues .status-chip::before { color:var(--red); }
+    .mesh-world.distant .group-progress .dispatch-track { height:12px; }
+    .mesh-world.distant .task-group { border-width:3px; }
+    .mesh-world.distant .with-issues { border-color:#eb8992; }
+    .mesh-world.distant .node-card .node-title { font-size:22px; -webkit-line-clamp:3; }
+    .mesh-world.distant .node-log-preview,.mesh-world.distant .node-card-meta,
+    .mesh-world.distant .node-footer,.mesh-world.distant .node-kimi-session { display:none; }
+    .mesh-world.distant .node-topline>* { font-size:17px; height:30px; }
+    @media(max-width:1050px) {
+      .canvas-summary { gap:5px; }
+      .canvas-summary:has(.mesh-next) .edge-key::before { width:11px; }
+      .mesh-map { width:118px; height:60px; bottom:8px; }
     }
+    @container (max-width:550px) {
+      .mesh-controls { left:6px; bottom:6px; gap:0; padding:3px; }
+      .mesh-controls button { padding:0 5px; }
+      .mesh-map { bottom:6px; right:6px; width:98px; height:50px; }
+    }
+    @container (max-width:415px) { .mesh-map { bottom:52px; } }
   </style>
 </head>
 <body>
@@ -704,7 +747,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.7.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.8.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -956,6 +999,9 @@
   <script src="/agent.js"></script>
   <script src="/dispatch.js"></script>
   <script src="/groups.js"></script>
+  <script src="/layout.js"></script>
+  <script src="/scene.js"></script>
+  <script src="/camera.js"></script>
   <script src="/board.js"></script>
   <script src="/issues.js"></script>
   <script src="/context.js"></script>
@@ -2254,7 +2300,7 @@
         requestAnimationFrame(() => {
           if (state.selectedNode?.nodeId !== nodeId) return;
           renderGraph();
-          els.graphViewport.querySelector(".node-card.selected,.dispatch-card.selected")?.scrollIntoView({
+          if (!state.grouped) els.graphViewport.querySelector(".node-card.selected,.dispatch-card.selected")?.scrollIntoView({
             block: "nearest", inline: "nearest", behavior: "instant"
           });
         });
@@ -2931,7 +2977,7 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
-      const board = initBoard({element,icon,chip:statusChip,displayCli:displayCliName,draw:drawGraph,card:createNodeCard,
+      const board = initBoard({element,icon,chip:statusChip,displayCli:displayCliName,card:createNodeCard,
         openNode:selectNode,showSource:cid=>switchBoard(false,cid),render:renderGraph});
       const issuePanel = window.initIssues({api, element, statusChip, fullTime, toast, refresh:refreshAll, show:async item=>{
         await selectSession(item.session_id);

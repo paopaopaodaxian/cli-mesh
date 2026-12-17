@@ -1,6 +1,6 @@
-# CLI Mesh 0.7.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.8.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.7.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.8.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -338,7 +338,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }

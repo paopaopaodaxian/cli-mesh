@@ -32,28 +32,29 @@ function sessionBoard(detail) {
       const status = live || (issues.length ? "failed" : records.some(n=>n.status==="unknown") ? "unknown" :
         done === part.tasks.length ? (done ? "done" : "idle") : "resolved");
       const stamp = Math.max(0,...records.map(n=>Date.parse(n.created_at)||0));
-      const active = live && part.tasks.find(n=>n.status===live);
-      const latestWork = [...part.tasks].reverse().find(n=>n.cli?.toLowerCase()!=="shell");
-      const title = index && part.tasks.length ? (active?.label || latestWork?.label || part.title) : part.title;
-      groups.push({...part, title, source, root, live, issues, done, status, stamp, edges,
-        entries:view.entries.filter(id=>ids.has(id)), parents:local});
+      const start = Math.min(...records.map(n=>Date.parse(n.created_at)||stamp));
+      const end = Math.max(stamp,...records.map(n=>Date.parse(n.finished_at || n.ended_at)||0));
+      groups.push({...part, start, end, source, root, live, issues, done, status, stamp, edges,
+        entries:[...ids].filter(id=>!view.parents.get(id).length), parents:local});
     }
   }
-  groups.sort((a,b)=>Number(!!b.live)-Number(!!a.live) || b.stamp-a.stamp || a.key.localeCompare(b.key));
+  groups.sort((a,b)=>a.start-b.start || a.key.localeCompare(b.key));
+  groups.forEach((g,i)=>g.title="第 "+String(i+1).padStart(2,"0")+" 组");
+  groups.sort((a,b)=>Number(!!b.live)-Number(!!a.live) || b.start-a.start || b.key.localeCompare(a.key));
   return {groups, count, entries, dependencies, total:groups.reduce((n,g)=>n+g.tasks.length,0),
     done:groups.reduce((n,g)=>n+g.done,0)};
 }
 
-function initBoard({element,icon,chip,displayCli,draw,card,openNode,showSource,render}) {
+function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render}) {
   const viewport = document.getElementById("graphViewport");
   const toolbar = document.getElementById("canvasSummary");
-  let sid, board, prefs = new Map(), scroll = new Map();
+  let sid, board, prefs = new Map(), camera, pending, lastIssue;
   const storageKey = () => "cli-mesh:groups:" + sid;
 
   function load(detail) {
     if (sid !== detail.session.session_id) {
       sid = detail.session.session_id;
-      scroll = new Map();
+      camera = pending = lastIssue = null;
       prefs = new Map();
       try { prefs = new Map(JSON.parse(localStorage.getItem(storageKey()) || "[]")); } catch {}
     }
@@ -71,13 +72,14 @@ function initBoard({element,icon,chip,displayCli,draw,card,openNode,showSource,r
   }
 
   function setOpen(g, open) {
+    prefs.delete(g.key);
     prefs.set(g.key,{open,live:Boolean(g.live)});
   }
 
   function reveal(cid, nid) {
     const group = board?.groups.find(g=>g.source.canvas_id===cid &&
       (g.root?.node_id===nid || g.tasks.some(n=>n.node_id===nid)));
-    if (group) { setOpen(group,true); save(); }
+    if (group) { pending={cid,nid}; if(!expanded(group)) { setOpen(group,true); save(); } }
   }
 
   function button(cls, title, action) {
@@ -91,11 +93,18 @@ function initBoard({element,icon,chip,displayCli,draw,card,openNode,showSource,r
     const {groups,count,entries,dependencies} = board;
     toolbar.replaceChildren(element("strong","","会话画布"),element("span","",groups.length+" 组 · "+count+" 个节点"),
       element("span","edge-key dispatch",entries+" 条派发"),element("span","edge-key",dependencies+" 条依赖"));
-    if (groups.length) {
-      const all = button("board-action push","展开全部",()=>toggleAll(true));
-      const none = button("board-action","折叠全部",()=>toggleAll(false));
-      toolbar.append(all,none);
+    const issues=groups.flatMap(g=>g.issues.map(n=>[g.source.canvas_id,n.node_id]));
+    if(issues.length) {
+      const next=button("group-issue mesh-next","定位异常 "+issues.length,()=>{
+        const i=issues.findIndex(([c,n])=>lastIssue?.[0]===c && lastIssue?.[1]===n);
+        lastIssue=issues[(i+1)%issues.length];
+        openNode(lastIssue[1],lastIssue[0]);
+      });
+      next.title="依次查看未解决的异常节点";
+      toolbar.append(next);
     }
+    if(groups.length) toolbar.append(button("board-action push","展开全部",()=>toggleAll(true)),
+      button("board-action","折叠全部",()=>toggleAll(false)));
     toolbar.append(button("board-action","查看原图",()=>showSource(groups[0]?.source.canvas_id)));
   }
 
@@ -103,128 +112,165 @@ function initBoard({element,icon,chip,displayCli,draw,card,openNode,showSource,r
     for (const g of board.groups) setOpen(g,open);
     save();
     render();
+    camera.fit();
   }
 
-  function parallel(g,panel) {
-    panel.classList.add("parallel");
-    for (const task of g.tasks) {
-      const slot = element("div","parallel-task");
-      const ns = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(ns, "svg");
-      svg.setAttribute("class","edges");
-      svg.setAttribute("width","12");
-      svg.setAttribute("height","30");
-      svg.setAttribute("aria-hidden","true");
-      const line = document.createElementNS(ns,"path");
-      line.setAttribute("d","M6 0 V25");
-      line.setAttribute("class","edge edge-dispatch");
-      const tip = document.createElementNS(ns,"path");
-      tip.setAttribute("d","M2 22 H10 L6 29 Z");
-      tip.setAttribute("fill","#786ce5");
-      svg.append(line,tip);
-      slot.append(svg,card(task,g.source.canvas_id));
-      panel.append(slot);
-    }
+  function timeLabel(g) {
+    if (!g.start) return "时间未知";
+    const start=new Date(g.start),end=new Date(g.end);
+    const format=(d,date)=>d.toLocaleString("zh-CN",{
+      ...(date?{month:"2-digit",day:"2-digit"}:{}),hour:"2-digit",minute:"2-digit",hour12:false
+    });
+    const cross=start.toDateString()!==end.toDateString();
+    const first=format(start,cross || start.toDateString()!==new Date().toDateString());
+    const last=g.live?"至今":format(end,cross);
+    return !g.live&&!cross&&format(start,false)===last ? first : first+" – "+last;
   }
 
-  function renderBoard(detail, reset) {
-    const previousTop = reset ? 0 : viewport.scrollTop;
-    const focused = document.activeElement?.closest(".task-group");
-    const focusedKey = focused?.dataset.key;
-    const focusToggle = document.activeElement?.classList.contains("group-toggle");
-    if (!reset) {
-      for (const panel of viewport.querySelectorAll(".group-graph")) {
-        scroll.set(panel.dataset.key, panel.scrollLeft);
+  function place(el,b) {
+    Object.assign(el.style,{left:b.x+"px",top:b.y+"px",width:b.width+"px",height:b.height+"px"});
+    return el;
+  }
+
+  function wires(scene) {
+    const make=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+    const svg=make("svg");
+    svg.setAttribute("class","edges");
+    svg.setAttribute("width",scene.width);
+    svg.setAttribute("height",scene.height);
+    svg.setAttribute("aria-hidden","true");
+    for (const link of scene.links) {
+      const line=make("path");
+      line.setAttribute("d",link.d);
+      line.setAttribute("class",link.rail?"mesh-rail":link.dispatch?"edge edge-dispatch":"edge edge-"+link.status);
+      svg.append(line);
+      if (!link.rail) {
+        const tip=make("path");
+        tip.setAttribute("d","M"+link.x+" "+link.y+" l-8 -4 v8 Z");
+        tip.setAttribute("fill",link.dispatch?"#786ce5":link.status==="running"?"#685bea":"#98adc5");
+        svg.append(tip);
       }
     }
-    const {groups,done,total,entries} = board;
-    const tree = element("div","session-board");
-    const controller = element("section","board-controller");
-    const owner = element("div","board-owner");
-    owner.append(icon("box"),element("strong","",displayCli(detail.session.initiator)+" 主控"));
-    const progress = element("div","dispatch-track");
-    const fill = element("span");
-    fill.style.width = (total ? done/total*100 : 0)+"%";
-    progress.append(fill);
-    controller.append(owner,element("span","board-meta","直接派发 "+entries+" 项"),progress,
-      element("strong","board-done",total ? done+" / "+total+" 项已完成" : "待派发"));
-    tree.append(controller);
-    viewport.replaceChildren(tree);
-    const nodesToDraw = [];
-    for (const g of groups) {
-      const cid = g.source.canvas_id;
-      const open = expanded(g);
-      const row = element("section","task-group"+(open?" expanded":""));
-      row.dataset.key = g.key;
-      row.dataset.canvasId = cid;
-      const head = element("div","group-head");
-      const toggle = button("group-toggle","",()=>{
-        const before = row.getBoundingClientRect().top;
-        setOpen(g,!open);
+    return svg;
+  }
+
+  function controller(detail,scene) {
+    const owner=place(element("section","board-controller"),scene.owner);
+    const name=element("strong","board-owner");
+    name.append(icon("box"),displayCli(detail.session.initiator)+" 主控");
+    const track=element("div","dispatch-track");
+    const fill=element("span");
+    fill.style.width=(board.total?board.done/board.total*100:0)+"%";
+    track.append(fill);
+    owner.append(name,element("div","board-meta","直接派发 "+board.entries+" 项"),track,
+      element("strong","board-done",board.total?board.done+" / "+board.total+" 项已完成":"待派发"));
+    return owner;
+  }
+
+  function panel(g,surface) {
+    const cid=g.source.canvas_id;
+    const section=place(element("section","task-group"+(g.open?" expanded":"")+(g.live?" live":"")),g.box);
+    section.dataset.canvasId=cid;
+    section.dataset.key=g.key;
+    if (g.issues.length) section.classList.add("with-issues");
+    const head=element("div","group-head");
+    g.box.head=head;
+    const toggle=button("group-toggle","",()=>{
+      const here=head.getBoundingClientRect(), r=surface.getBoundingClientRect();
+      setOpen(g,!g.open);
+      save();
+      render();
+      camera.anchor(g.box,{x:here.left-r.left,y:Math.max(12,Math.min(here.top-r.top,r.height-155))});
+      g.box.head.querySelector(".group-toggle").focus({preventScroll:true});
+    });
+    toggle.setAttribute("aria-expanded",String(g.open));
+    toggle.dataset.count=g.done+"/"+g.tasks.length;
+    toggle.setAttribute("aria-label",(g.open?"折叠":"展开")+g.title+"，完成 "+toggle.dataset.count+"，异常 "+g.issues.length);
+    toggle.title=g.tasks.map(t=>displayCli(t.cli)+" · "+(t.label||t.node_id)).join("\n") || g.root?.label || g.title;
+    const status=chip(g.status);
+    if(g.status==="failed") status.textContent="执行异常";
+    if(g.status==="idle") status.textContent="待派发";
+    const time=element("span","group-time",timeLabel(g));
+    time.title=time.textContent;
+    toggle.append(icon("chevron-right"),element("strong","group-name",g.title),time,status);
+    const agents=[...new Set(g.tasks.map(t=>displayCli(t.cli)))].join(" · ");
+    const actors=element("span","group-agents",agents||"待派发");
+    actors.title=agents;
+    const meta=element("div","group-info");
+    meta.append(actors,element("strong","group-count",g.done+"/"+g.tasks.length));
+    if(g.issues.length) meta.append(button("group-issue",g.issues.length+" 个异常",()=>openNode(g.issues[0].node_id,cid)));
+    if(g.root) meta.append(button("board-action group-root","主控记录",()=>openNode(g.root.node_id,cid)));
+    meta.append(button("board-action group-source","原图",()=>showSource(cid)));
+    head.append(toggle,meta);
+    section.append(head);
+    if(!g.open) {
+      const track=element("div","dispatch-track");
+      const fill=element("span");
+      fill.style.width=(g.tasks.length?g.done/g.tasks.length*100:0)+"%";
+      track.append(fill);
+      const line=element("div","group-progress");
+      line.append(track,element("span","",g.tasks.length?Math.round(100*g.done/g.tasks.length)+"%":"—"));
+      section.append(line);
+    }
+    return section;
+  }
+
+  function renderBoard(detail,reset) {
+    const previous=reset?null:camera?.state();
+    const surface=element("div","mesh-surface");
+    surface.tabIndex=0;
+    surface.setAttribute("aria-label","横向会话画布，拖动平移，滚轮缩放，方向键移动，0 全览");
+    const world=element("div","mesh-world");
+    const scene=meshScene(board.groups,expanded);
+    world.style.width=scene.width+"px";
+    world.style.height=scene.height+"px";
+    world.append(wires(scene),controller(detail,scene));
+    const targets=new Map();
+    let current, selected;
+    for(const g of board.groups) {
+      const cid=g.source.canvas_id;
+      const box=panel(g,surface);
+      world.append(box);
+      targets.set(g.box.head.querySelector(".group-toggle"),g.box);
+      if(pending?.cid===cid && g.root?.node_id===pending.nid) selected=g.box;
+      for(const task of g.tasks) {
+        const b=scene.nodes.get(task);
+        if(task.status==="running" && (!current || Date.parse(task.started_at||task.created_at)>current.time)) {
+          current={g,b,time:Date.parse(task.started_at||task.created_at)};
+        }
+        if(!b) continue;
+        const node=place(card(task,cid),b);
+        box.append(node);
+        node.style.left=(b.x-g.box.x)+"px";
+        node.style.top=(b.y-g.box.y)+"px";
+        targets.set(node,b);
+        if(pending?.cid===cid && task.node_id===pending.nid) selected=b;
+      }
+    }
+    surface.append(world);
+    viewport.replaceChildren(surface);
+    viewport.scrollLeft=viewport.scrollTop=0;
+    function resume() {
+      if(current && !current.b) {
+        setOpen(current.g,true);
         save();
         render();
-        const next = [...viewport.querySelectorAll(".task-group")].find(el=>el.dataset.key===g.key);
-        if (next) {
-          viewport.scrollTop += next.getBoundingClientRect().top-before;
-          next.querySelector(".group-toggle").focus({preventScroll:true});
-        }
-      });
-      toggle.setAttribute("aria-expanded",String(open));
-      const name = element("strong","group-name",g.title || "任务组");
-      name.title = name.textContent;
-      const status = chip(g.status);
-      if (g.status==="failed") status.textContent = "执行异常";
-      if (g.status==="idle") status.textContent = "待派发";
-      toggle.append(icon("chevron-right"),name);
-      if (g.entries.length > 1 && g.entries.length === g.tasks.length) {
-        toggle.append(element("span","group-parallel",g.tasks.length+" 项可并行"));
-      }
-      toggle.append(element("span","group-count",g.done+"/"+g.tasks.length),status);
-      head.append(toggle);
-      if (g.issues.length) {
-        const issue = button("group-issue",g.issues.length+" 个异常",()=>openNode(g.issues[0].node_id,cid));
-        issue.title = "查看首个异常 · "+g.issues[0].label;
-        head.append(issue);
-      }
-      if (g.root) {
-        const link = button("board-action group-root","主控记录",()=>openNode(g.root.node_id,cid));
-        link.dataset.nodeId = g.root.node_id;
-        head.append(link);
-      }
-      const source = button("board-action group-source","原图",()=>showSource(cid));
-      source.title = "查看完整依赖图 · "+g.source.name;
-      head.append(source);
-      row.append(head);
-      tree.append(row);
-      if (!open) continue;
-      for (const [parent,task] of g.edges) {
-        const line = element("div","group-upstream");
-        const parentLink = button("board-action",parent.label || parent.node_id,()=>openNode(parent.node_id,cid));
-        parentLink.title = parentLink.textContent;
-        line.append(element("span","","上游"),parentLink,element("span","","→ "+(task.label || task.node_id)));
-        row.append(line);
-      }
-      if (g.tasks.length) {
-        const panel = element("div","group-graph");
-        panel.dataset.key = g.key;
-        row.append(panel);
-        nodesToDraw.push([g,panel]);
-      }
+      } else if (current?.b) camera.track(current.b,current.g.box);
+      else camera.focus(board.groups[0]?.box || scene.owner,true);
     }
-    for (const [g,panel] of nodesToDraw) {
-      if (g.entries.length === g.tasks.length && g.tasks.length > 1) {
-        parallel(g,panel);
-        continue;
-      }
-      draw(g.source,g,panel);
-      const active = panel.querySelector(".node-card.running,.node-card.review,.node-card.queued");
-      panel.scrollLeft = scroll.get(g.key) ?? (active ? active.offsetLeft+active.offsetWidth-panel.clientWidth+18 : 0);
-    }
-    viewport.scrollTop = previousTop;
-    if (focusedKey && focusToggle) {
-      const row = [...tree.querySelectorAll(".task-group")].find(el=>el.dataset.key===focusedKey);
-      row?.querySelector(".group-toggle").focus({preventScroll:true});
-    }
+    camera=meshCamera(surface,world,scene,element,button,previous,resume);
+    const first=board.groups[0]?.box || scene.owner;
+    camera.start(first.x<320?first:scene.owner);
+    if(selected) camera.focus(selected);
+    else if(camera.state().follow && current?.b) camera.track(current.b,current.g.box);
+    else if(!previous && first.x>320) camera.focus({...first,x:first.x+first.width-298,width:298},true);
+    pending=null;
+    world.onfocusin=e=>{
+      if(!e.target.matches(":focus-visible")) return;
+      const r=e.target.getBoundingClientRect(),v=surface.getBoundingClientRect();
+      if(r.left<v.left||r.right>v.right||r.top<v.top||r.bottom>v.bottom)
+        camera.focus(targets.get(e.target)||targets.get(e.target.closest(".task-group")?.querySelector(".group-toggle"))||scene.owner);
+    };
   }
   return {load,summary,reveal,renderBoard};
 }

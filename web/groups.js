@@ -19,11 +19,6 @@ function groupTasks(canvas, view) {
     return a.index - b.index;
   }).map(entry => entry.task);
 
-  const id = String(canvas.canvas_id == null ? "" : canvas.canvas_id);
-  const name = typeof canvas.name === "string" ? canvas.name.trim() : "";
-  const noisyName = /^(?:未命名(?:画布)?|画布(?:\s*#?\s*\d+)?|canvas(?:\s*#\s*\d+)?|untitled(?:\s+canvas)?)$/i;
-  const useCanvasName = id !== "main" && !id.startsWith("turn_") && name &&
-    name !== "main" && !name.startsWith("turn_") && !noisyName.test(name) && !/^画布\s*#\d+/.test(name);
   const groups = [];
   let current = [];
 
@@ -31,10 +26,9 @@ function groupTasks(canvas, view) {
     if (!current.length) return;
     const number = groups.length + 1;
     const first = current[0];
-    const label = typeof first.label === "string" ? first.label.trim() : "";
     groups.push({
       key: JSON.stringify([canvas.canvas_id, first.node_id]),
-      title: number === 1 && useCanvasName ? name : label || `任务组 ${number}`,
+      title: `任务组 ${number}`,
       tasks: current
     });
     current = [];
