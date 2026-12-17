@@ -18,7 +18,7 @@ def _fallback_summary(meta, result):
     return f"{label} · {outcome}"[:600]
 
 
-def _read_report(report_path):
+def read_report(report_path):
     if report_path is None:
         return None, []
     path = Path(report_path)
@@ -49,6 +49,18 @@ def _read_report(report_path):
             raw = stream.read(_REPORT_LIMIT + 1)
         if len(raw) > _REPORT_LIMIT:
             return None, ["报告超过 64 KB，已忽略"]
+        return parse_report(raw)
+    except OSError:
+        return None, ["报告无法读取，已忽略"]
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def parse_report(raw):
+    if len(raw) > _REPORT_LIMIT:
+        return None, ["报告超过 64 KB，已忽略"]
+    try:
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict):
             raise ValueError
@@ -59,17 +71,69 @@ def _read_report(report_path):
             raise ValueError
         for text in [data.get("summary", ""), *risks]:
             text.encode("utf-8")
-        return data.get("summary") or None, risks
+        return data, risks
     except (OSError, UnicodeError, ValueError, TypeError, RecursionError):
         return None, ["报告格式错误，已忽略"]
-    finally:
-        if fd is not None:
-            os.close(fd)
 
 
-def build(meta, result, report_path, changed_files):
-    report_summary, risks = _read_report(report_path)
+def final_report(text, path):
+    """Only parse the final DSH answer. Tool output is not a report."""
+    prefix = "CLI_MESH_REPORT "
+    answer = text.strip()
+    for line in reversed(answer.splitlines()):
+        if line.strip().startswith(prefix):
+            raw = line.strip()[len(prefix):].encode("utf-8", "replace")
+            return parse_report(raw)
+    return read_report(path)
+
+
+def self_test(report):
+    """Only accept an executor claim, never a command or a Mesh verdict."""
+    data, warnings = report
+    if data is None or "self_test" not in data:
+        if data is None and warnings:
+            return dict(status="invalid", detail=warnings[0])
+        return dict(status="missing", detail="未收到自测记录")
+    item = data["self_test"]
+    if isinstance(item, dict):
+        status = item.get("status")
+        detail = item.get("detail")
+        if status in ("passed", "failed", "skipped") and isinstance(detail, str):
+            detail = detail.encode("utf-8", "replace").decode().strip()
+            if detail:
+                return dict(status=status, detail=detail[:240])
+        if status == "failed":
+            return dict(status="failed", detail="执行方报告失败，未说明原因")
+    return dict(status="invalid", detail="自测记录格式错误")
+
+
+def delta_fields(data):
+    """Only the reporting worker can supply business changes, never verification."""
+    fields = {}
+    changes = data.get("changes")
+    if isinstance(changes, str) and changes.strip():
+        text = changes.strip().encode("utf-8", "replace").decode()
+        fields["changes"] = text[:360]
+        if len(text) > 360:
+            fields["truncated"] = True
+    ids = data.get("requirement_ids")
+    if isinstance(ids, list):
+        unique = dict.fromkeys(x.strip() for x in ids if isinstance(x, str)
+                               and 0 < len(x.strip()) <= 64 and x.strip().isprintable()
+                               and not any(c.isspace() for c in x.strip()))
+        if unique:
+            fields["requirement_ids"] = list(unique)[:32]
+        if len(unique) > 32:
+            fields["truncated"] = True
+    return fields
+
+
+def build(meta, result, report_path, changed_files, *, report=None):
+    data, risks = report if report is not None else read_report(report_path)
+    report_summary = (data or {}).get("summary")
     return {
+        **delta_fields(data or {}),
+        **({"self_test": self_test((data, risks))} if meta.get("cli") in ("deepseek", "kimi") else {}),
         "schema_version": 1,
         "node_id": meta.get("node_id"),
         "run_id": meta.get("run_id"),

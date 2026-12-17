@@ -4,11 +4,17 @@ window.initContext = function ({api, copyText}) {
   const strip = byId("contextStrip"), dialog = byId("contextDialog"), digest = byId("digestDialog");
   const advice = ["可继续使用", "留意上下文", "建议准备交接", "建议阶段结束后换对话"];
   const modes = {new:"新建", reused:"复用", rotated:"换新"};
-  let session, data, sequence = 0, last = 0, digestSeq = 0;
+  const THROTTLE = 8000;
+  let session, data, sequence = 0, last = 0, digestSeq = 0, timer = 0;
   const route = name => "/api/sessions/" + encodeURIComponent(session.session_id) + "/" + name;
   const tokens = n => n >= 1000 ? (Math.round(n/100)/10) + "K" : String(n);
   const pct = row => Math.round(100 * row.used / row.limit) + "%";
   const when = at => at && Number.isFinite(Date.parse(at)) ? new Date(at).toLocaleString() : "";
+  const known = n => typeof n === "number" && Number.isFinite(n);
+  const showTokens = n => known(n) ? tokens(n) : "未知";
+  const turnLabel = lane => (known(lane.turn) ? lane.turn : "未知") + "/" +
+    (known(lane.max_turns) ? lane.max_turns : "未知");
+  const reusesText = lane => known(lane.reuses) ? lane.reuses + " 次" : "未知";
   function put(parent, tag, value, cls) {
     const el = document.createElement(tag);
     if (value != null) el.textContent = value;
@@ -28,11 +34,18 @@ window.initContext = function ({api, copyText}) {
   function laneStatus(lane) {
     if (lane.running) return "执行中";
     if (lane.rotate) return "下次换新";
-    if (lane.turn + 1 >= lane.max_turns || lane.context >= lane.max_tokens * .85) return "即将换新";
+    const turn = known(lane.turn) ? lane.turn : null;
+    const maxTurns = known(lane.max_turns) ? lane.max_turns : null;
+    const context = known(lane.context) ? lane.context : null;
+    const maxTokens = known(lane.max_tokens) ? lane.max_tokens : null;
+    if ((turn !== null && maxTurns !== null && turn + 1 >= maxTurns) ||
+        (context !== null && maxTokens !== null && context >= maxTokens * .85)) return "即将换新";
     return modes[lane.mode] || "";
   }
   function render() {
-    const row = data.controller, lanes = data.kimi;
+    const row = data.controller;
+    const ds = Array.isArray(data.deepseek) ? data.deepseek : [];
+    const lanes = Array.isArray(data.kimi) ? data.kimi : [];
     strip.replaceChildren();
     const main = put(strip,"span",null,"ctx-part");
     put(main,"b",(session.initiator === "Antigravity" ? "AGY" : session.initiator || "主控") + " 上下文");
@@ -44,13 +57,29 @@ window.initContext = function ({api, copyText}) {
     } else {
       put(main,"span",row ? "约 " + tokens(row.used) + " · 上限未知" : "暂无读数");
     }
-    const part = put(strip,"span",null,"ctx-part");
+    if (Array.isArray(data.deepseek)) {
+      const part = put(strip,"span",null,"ctx-part");
+      put(part,"b","DeepSeek");
+      if (ds.length) {
+        const running = ds.filter(l => l.running).length;
+        const rotate = ds.filter(l => !l.running && l.rotate).length;
+        const reused = ds.reduce((n,l) => n + (l.reuses || 0),0);
+        const parts = [ds.length + " 个会话"];
+        if (running) parts.push(running + " 执行中");
+        parts.push((ds.length-running-rotate) + " 空闲");
+        if (rotate) parts.push(rotate + " 待换新");
+        parts.push("已复用 " + reused + " 次");
+        put(part,"span",parts.join(" · ")).title = "当前工作线的会话与已完成的复用次数，历史用量见「Token 用量」";
+      } else if (!session.outsidePool) put(part,"span","暂无可复用会话");
+      if (session.outsidePool) put(part,"span",(ds.length ? "另有 " : "") + session.outsidePool + " 个独立任务执行中");
+    }
+    const kimiPart = put(strip,"span",null,"ctx-part");
     const lane = lanes[0];
-    put(part,"b","Kimi");
+    put(kimiPart,"b","Kimi");
     if (lane) {
-      put(part,"span",lane.lane + " · " + lane.turn + "/" + lane.max_turns + " 轮 · " + laneStatus(lane));
-      if (lanes.length > 1) put(part,"span","共 " + lanes.length + " 条工作线");
-    } else put(part,"span","暂无复用记录");
+      put(kimiPart,"span",lane.lane + " · " + lane.turn + "/" + lane.max_turns + " 轮 · " + laneStatus(lane));
+      if (lanes.length > 1) put(kimiPart,"span","共 " + lanes.length + " 条工作线");
+    } else put(kimiPart,"span","暂无复用记录");
     put(strip,"span",row?.editable && !row.limit ? "设置 AGY 上限 ›" : "查看详情 ›","ctx-link");
     strip.hidden = false;
   }
@@ -108,10 +137,28 @@ window.initContext = function ({api, copyText}) {
       if (row.editable) reference(main,row);
       put(main,"p","从 50% 起提醒留意，70% 建议准备交接，85% 建议阶段结束后换对话。不会自动切换主控。");
     }
+    if (Array.isArray(data.deepseek)) {
+      const dsBox = put(host,"section");
+      put(dsBox,"h3","DeepSeek 会话复用");
+      if (session.outsidePool) put(dsBox,"p",session.outsidePool + " 个任务正在独立执行，未计入下方的可复用会话。");
+      if (!data.deepseek.length) put(dsBox,"p","暂无可核实的复用记录。");
+      data.deepseek.forEach(lane => {
+        const item = put(dsBox,"div",null,"ctx-lane");
+        const head = put(item,"div",null,"ctx-values");
+        put(head,"b",[lane.lane,lane.directory].filter(Boolean).join(" · ") || "未命名工作线");
+        put(head,"span",lane.running ? "执行中" : lane.rotate ? "下次换新" : "空闲","ctx-link");
+        put(item,"p",[lane.task || "任务未知",when(lane.at)].filter(Boolean).join(" · "));
+        put(item,"p","第 " + turnLabel(lane) + " 轮 · 已复用 " + reusesText(lane) + (lane.mode === "rotated" ? " · 已换新" : ""));
+        put(item,"p","最近上下文约 " + showTokens(lane.context) + " · 换新阈值 " + showTokens(lane.max_tokens) +
+          " · 累计实报 " + (known(lane.total_tokens) ? lane.total_tokens.toLocaleString("zh-CN") : "未知") + " Token");
+      });
+      if (data.deepseek.length) put(dsBox,"p","并行任务优先使用空闲会话，不够时新开。轮次或最近上下文达到阈值后，下轮换新。");
+    }
     const box = put(host,"section");
     put(box,"h3","Kimi 会话复用");
-    if (!data.kimi.length) put(box,"p","暂无可核实的复用记录。旧版任务和独立任务不计入工作线。");
-    data.kimi.forEach(lane => {
+    const kimiLanes = Array.isArray(data.kimi) ? data.kimi : [];
+    if (!kimiLanes.length) put(box,"p","暂无可核实的复用记录。旧版任务和独立任务不计入工作线。");
+    kimiLanes.forEach(lane => {
       const item = put(box,"div",null,"ctx-lane");
       const head = put(item,"div",null,"ctx-values");
       put(head,"b",[lane.lane,lane.directory].filter(Boolean).join(" · "));
@@ -121,7 +168,7 @@ window.initContext = function ({api, copyText}) {
         (lane.context ? "最近上下文 " + tokens(lane.context) : "暂无上下文读数") +
         " · 换新阈值 " + tokens(lane.max_tokens));
     });
-    if (data.kimi.length) put(box,"p","达到轮数或上下文阈值后，下次派活会携带近期摘要换新。并行任务可使用不同工作线。");
+    if (kimiLanes.length) put(box,"p","达到轮数或上下文阈值后，下次派活会携带近期摘要换新。并行任务可使用不同工作线。");
     const footer = put(host,"section",null,"ctx-values");
     put(footer,"span","按阶段整理画布可保留主会话。");
     put(footer,"button","生成交接摘要","button").onclick = openDigest;
@@ -132,18 +179,35 @@ window.initContext = function ({api, copyText}) {
   function reset() {
     ++sequence;
     ++digestSeq;
+    clearTimer();
     session = data = null;
     last = 0;
     strip.hidden = byId("digestButton").disabled = true;
     dialog.close();
     digest.close();
   }
+  function clearTimer() {
+    if (timer) window.clearTimeout(timer);
+    timer = 0;
+  }
+  function schedule(delay) {
+    if (timer || !session) return;
+    timer = window.setTimeout(() => {
+      timer = 0;
+      if (!document.hidden) void load(session, true);
+    }, Math.max(0, delay));
+  }
   async function load(next, force=false) {
     if (!next?.session_id) return;
     if (session?.session_id !== next.session_id) reset();
     session = next;
     byId("digestButton").disabled = false;
-    if (dialog.open || (!force && Date.now()-last < 8000)) return;
+    if (dialog.open) return;
+    if (!force) {
+      const wait = THROTTLE - (Date.now() - last);
+      if (wait > 0) { schedule(wait); return; }
+    }
+    clearTimer();
     last = Date.now();
     const seq = ++sequence;
     try {

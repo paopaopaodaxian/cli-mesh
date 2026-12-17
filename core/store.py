@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from . import codex_titles
+from . import codex_titles, task_events
 
 DEFAULT_MAX_LOG_BYTES = 2 * 1024 * 1024  # 2MB
 TRUNCATE_HEAD_LINES = 200
@@ -570,6 +570,7 @@ def create_node(
     node_id: Optional[str] = None,
     artifacts: Optional[List[str]] = None,
     reuse_root: bool = False,
+    batch_fingerprint: Optional[str] = None,
 ) -> Dict[str, Any]:
     sid = _safe_id(session_id)
     cid = _safe_id(canvas_id)
@@ -627,6 +628,8 @@ def create_node(
             "ended_at": now if status in ("done", "failed") else None,
             "updated_at": now,
         }
+        if batch_fingerprint:
+            meta["batch_fingerprint"] = batch_fingerprint
         _atomic_write_json(ndir / "meta.json", meta)
         log_path = ndir / "output.log"
         if not log_path.exists():
@@ -670,6 +673,8 @@ def update_node(
             meta["log_bytes"] = log_path.stat().st_size
         _atomic_write_json(meta_path, meta)
         _touch_session_and_canvas(sid, cid, now)
+    if "status" in fields:
+        task_events.signal(_canvas_dir(sid, cid))
     notify_change("node_updated")
     return meta
 
@@ -892,6 +897,7 @@ def reap_stale_running_nodes() -> int:
                         did_reap = True
 
                 if did_reap:
+                    task_events.signal(cdir)
                     reaped += 1
                     with contextlib.suppress(Exception):
                         append_log(

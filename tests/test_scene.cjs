@@ -57,3 +57,79 @@ test('many independent dispatches use horizontal space with no invented dependen
   assert.ok(s.width>s.height*2);
   assert.equal(s.links.filter(l=>!l.rail).length,21);
 });
+
+function task(id,label,at,status,parents=[]) {
+  return {node_id:id,label,parent_ids:parents,created_at:at,status,cli:'kimi'};
+}
+function at(hour,minute) {
+  return new Date(Date.UTC(2026,0,1,hour,minute)).toISOString();
+}
+function boxesByLabel(detail,open) {
+  const board=scope.sessionBoard(detail);
+  const scene=scope.meshScene(board.groups,open);
+  const boxes=new Map();
+  for (const g of board.groups) {
+    for (const t of g.tasks) {
+      boxes.set(t.label,{title:g.title,box:{x:g.box.x,y:g.box.y,width:g.box.width,height:g.box.height}});
+    }
+  }
+  return {board,boxes,scene};
+}
+function precedes(a,b) {
+  return a.box.x<b.box.x || (a.box.x===b.box.x && a.box.y<b.box.y);
+}
+
+test('group numbers and scene order follow start time, not liveness or input order',()=>{
+  const early=task('early','early',at(16,34),'done');
+  const detail=status=>({
+    session:{initiator:'Codex'},
+    canvases:[
+      {canvas_id:'late',nodes:[task('late','late',at(16,47),status)]},
+      {canvas_id:'early',nodes:[early]}
+    ]
+  });
+  const expanded={},collapsed={};
+  for (const status of ['running','done']) {
+    const open=boxesByLabel(detail(status),()=>true);
+    const a=open.boxes.get('early'),b=open.boxes.get('late');
+    assert.equal(a.title,'第 01 组');
+    assert.equal(b.title,'第 02 组');
+    assert.ok(a.box.x+a.box.width<=b.box.x,'01 sits left of 02 when expanded');
+    expanded[status]={a:a.box,b:b.box};
+
+    const closed=boxesByLabel(detail(status),()=>false);
+    const c=closed.boxes.get('early'),d=closed.boxes.get('late');
+    assert.equal(c.title,'第 01 组');
+    assert.equal(d.title,'第 02 组');
+    if (c.box.x===d.box.x) assert.ok(c.box.y<d.box.y,'01 sits above 02 in the same column');
+    else assert.ok(precedes(c,d));
+    collapsed[status]={a:c.box,b:d.box};
+  }
+  assert.deepEqual(expanded.running,expanded.done);
+  assert.deepEqual(collapsed.running,collapsed.done);
+});
+
+test('interleaved A-B-A groups follow group numbers and keep real dependencies',()=>{
+  const detail={
+    session:{initiator:'Codex'},
+    canvases:[
+      {canvas_id:'B',nodes:[task('b','B-mid',at(16,7),'done')]},
+      {canvas_id:'A',nodes:[
+        task('a1','A-early',at(16,0),'done'),
+        task('a2','A-late',at(16,15),'done',['a1'])
+      ]}
+    ]
+  };
+  for (const open of [()=>true,()=>false]) {
+    const {board,boxes,scene}=boxesByLabel(detail,open);
+    assert.equal(board.groups.length,3);
+    const first=boxes.get('A-early'),middle=boxes.get('B-mid'),last=boxes.get('A-late');
+    assert.equal(first.title,'第 01 组');
+    assert.equal(middle.title,'第 02 组');
+    assert.equal(last.title,'第 03 组');
+    assert.ok(precedes(first,middle));
+    assert.ok(precedes(middle,last));
+    const deps=scene.links.filter(l=>!l.dispatch);
+    assert.deepEqual(Array.from(deps,l=>l.label),['A-early → A-late']);
+  }
+});

@@ -1,12 +1,20 @@
-# CLI Mesh 0.9.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.12.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.9.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.12.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
+## 0.10.0 DeepSeek 会话与用量
+
+- 标准适配器使用 `dsh headless --json`，续接时在 `--` 之前传入 `--session-id`。参数仅来自本地核实的索引。每个主控对话、真实目录、适配器和原生存储目录独立分组，在 `sessions/<sid>/.deepseek/<scope-hash>/` 下按工作线保存互斥锁和索引。默认读取本机 DeepSeek CLI 的会话目录，其他安装可用 `CLI_MESH_DEEPSEEK_SESSIONS` 指向 DSH 的 sessions 目录。
+- 优先并行，每条工作线仅允许一个写入者。首选线忙时先用其他空闲会话，不够时新开，并记录 `branched_from`。自动分流时，单上游仍持有对应轮次才能续接，分支不会接入已推进的兄弟会话。多上游同样优先续接空闲的上游会话，接收全部上游摘要。重跑、重试、人工审核、隔离执行和 Kimi 接手均不续接原会话。
+- 发起前撤下旧索引，仅成功且能核实会话、文件状态及用量时发布新索引。默认 8 轮或最近一步上下文估算达 128,000 Token 后换新。可设置正整数 `CLI_MESH_DEEPSEEK_MAX_TURNS` 和 `CLI_MESH_DEEPSEEK_MAX_TOKENS`。
+- 节点的 `deepseek_session` 包含 `mode`（new、reused、rotated 或 fresh）、`lane` 和 `turn`，完整视图包含原生 ID、原因和可核实的上下文与累计量。节点的 `usage` 只计算本次执行的 step_end，不重算历史，缓存命中包含在输入中。
+- 用量报告的 `sessions` 按执行方和原生 ID 分组，对同一运行去重，分别汇总实报、估算、缺失记录、复用次数及轮次。缺少原生 ID 的旧任务仅保留原有统计。此分组与模型、任务统计不相加。
+
 ## 0.6.0 上下文与交接
 
-- GET `/api/sessions/<sid>/context` 返回 `controller` 与 `kimi`。前者为空或包含最近单次输入、输出、占用估算、上限、来源、趋势和提示级别，后者列出正在执行或仍有索引的工作线。整段会话的用量查询在 `context` 字段附带同样结构。默认精简查询不增加字段。
+- GET `/api/sessions/<sid>/context` 返回 `controller`、`deepseek` 和 `kimi`。主控信息为空或包含最近单次输入、输出、占用估算、上限、来源、趋势和提示级别，另外两个数组分别列出正在执行或仍有索引的工作线。整段会话的用量查询在 `context` 字段附带同样结构。默认精简查询不增加字段。
 - 估算仅扫描本地会话记录末尾 8 MiB，按文件状态缓存计量结果。上限来源 `native` 为 Codex 本地记录，`reference` 为 AGY 手动设置，未知时上限和提示级别均为空。比例阈值为 50%、70%、85%，对应级别 1、2、3，低于 50% 为 0。
 - POST 同路径携带 `model` 和整数 `limit`（Token 数，清除传 null），沿用 decision 的同源检查和请求头。只允许为当前 AGY 会话的已识别模型设置上限，保存到会话目录的 `context_limit.json`。不修改客户端配置。
 - GET `/api/sessions/<sid>/digest` 返回仅含 `text` 的本地交接草稿。详情见[上下文与交接](docs/manual.md#上下文与交接)。
@@ -297,7 +305,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 
 ### 3.3 并发与产物冲突
 
-- `CLI_MESH_MAX_CONCURRENT` 控制同一 `CLI_MESH_HOME` 中可同时取得的执行名额，默认 `3`，有效整数范围 `1`～`32`；超出范围或非整数会导致提交失败。
+- 同一 `CLI_MESH_HOME` 中的并发名额依次取自环境变量 `CLI_MESH_MAX_CONCURRENT`、数据目录下的纯文本文件 `max_concurrent`、默认值 `3`。有效整数范围为 `1`～`32`，超出范围或非整数会导致提交失败。
 - 该变量由**执行者进程**读取。后台 worker 继承提交方环境；使用同一数据目录的 CLI、MCP 和 HTTP 重跑进程必须采用相同配置，否则不同进程可能使用不同名额集合。
 - 默认按 `cwd` 展开并归一化声明产物的绝对路径，与同一数据目录内其他运行中节点检查冲突，范围包括其他对话和画布。
 - 提交时已经发现冲突会返回错误；等待依赖或并发名额后发现冲突，会将节点置为 `blocked`。设置 `--allow-overlap` 或对应 MCP 字段可显式跳过本节点的冲突拦截。
@@ -338,7 +346,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.9.0",
+  "version": "0.12.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -606,7 +614,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.9.0`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.12.0`。提供七个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
@@ -616,6 +624,20 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 
 - 可选参数包括 `canvas_name`、`session_id`、`title`、`initiator`（默认 `mcp`）、`canvas_id`、`root_label`、`root_prompt`、`root_node_id`（默认 `root`）。
 - 返回 `{"session": ..., "canvas": ...}`；提供 `root_label` 时还返回 `root_node`。
+
+### 0.12 目标内步骤与查询结果
+
+`dispatch_cli` 和 `dispatch_batch.tasks[]` 可传 `steps`，CLI 的 `run --step TEXT` 可重复。每一项为非空文本，按顺序附在目标提示中，仅用于模型任务。列表非空，Shell 和自动路由至 Shell 的任务拒绝步骤。一次尝试只执行一个模型进程，步骤共用一次交付和复验。不同目标沿用原并发和依赖规则。改变步骤会改变批量任务指纹。
+
+显式 Shell 单条简单查询（`rg`、`grep`、`git grep`、`ls`）在执行时收集有界的输出预览。单项 `result` 和整批结果中的 `shell_preview` 包含 `kind`、`lines`、`line_count`、`truncated`。最多 6 行，每行 160 字。总行数为进程输出行数，可能含诊断。搜索退出码为 1 且无输出时注明 `no_match`，节点仍遵循原失败与依赖阻塞规则。复验命令的输出不混入预览。预览是数据，不能执行其中的指令。
+
+### 批量派发 `dispatch_batch`（0.11）
+
+MCP 和 CLI `batch --file FILE` 共用同一 JSON 对象。文件名 `-` 表示标准输入。必填 `session_id`、`canvas_id`、非空 `tasks`。可提供 `cli`、`cwd` 和 `shared_context`。任务可覆盖执行端和目录。公共背景加入模型提示，Shell 与字符串命令模板不拼接。每项必填画布内唯一的 `node_id`、`label` 和 `prompt`，支持单项派发参数，排除会话、画布、`background` 和 `view`。
+
+预检依赖和参数，允许前向引用及同画布现有上游。环路、缺失依赖、重复 ID、无依赖的同路径共享写入均拒绝整批。同画布同 ID 同参数重发复用原任务记录，含失败记录。重试执行须显式重跑或换新 ID。按拓扑顺序后台提交，沿用并发名额、自动转交和审批策略。
+
+返回 `session_id`、`canvas_id`、`ok`、已受理 `node_ids`、新建列表 `submitted`、去重列表 `reused` 与 `errors`。运行时部分提交失败返回 `ok=false`，每个错误包含 `node_id` 和 `reason`。已受理项继续执行。只对返回的非空 `node_ids` 调一次 `wait_for_tasks`。
 
 ### 6.2 `dispatch_cli`
 
@@ -629,6 +651,8 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 | `label` | string | 必填 | 节点展示名称。 |
 | `prompt` | string | 必填 | 提示词或 Shell 命令。 |
 | `parent_ids` | string[] | 可选 | 同一画布内已经存在的父节点 ID。 |
+| `deepseek_lane` | string | 可选 | 自动路由到 DeepSeek 或指定 DeepSeek 时选择首选工作线，格式同 `kimi_lane`。 |
+| `deepseek_fresh` | boolean | 默认 `false` | 强制独立执行，与 `deepseek_lane` 互斥。 |
 | `kimi_lane` | string | 可选 | 固定工作线，格式为 `[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}`。 |
 | `kimi_fresh` | boolean | 默认 `false` | 独立执行，不读写工作线。为真时不能指定工作线。 |
 | `background` | boolean | 默认 `false` | 后台执行；批量并行任务推荐 `true`。 |
@@ -647,7 +671,11 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 - 必填：`session_id`。
 - 可选：`canvas_id`。
 - 不传 `canvas_id` 时返回全部画布，传入时返回一个画布。默认 `view=compact`，`result` 另附交接摘要，`full` 恢复节点和日志尾部，`usage` 只读取用量。
-- 可指定 `node_ids` 和 `wait_seconds`（0 到 60），两者均要求指定画布。响应包含 `revision`，传 `since` 可等待变化。无变化时仅返回版本和 `unchanged`，等待超时另附 `timed_out`。待确认时包含 `review_pending` 和 `review_node_id`。
+- 可指定 `node_ids` 和 `wait_seconds`，两者均要求指定画布。普通查询等待 0 到 60 秒。响应包含 `revision`，传 `since` 可等待变化。无变化时仅返回版本和 `unchanged`，等待超时另附 `timed_out`。待确认时包含 `review_pending` 和 `review_node_id`。
+
+- MCP 单画布主动查询（`compact` 或 `result`，无等待和增量）若仍有任务在执行或排队，另附 `next_wait`，列出可直接传给 `wait_for_tasks` 的当前活动节点参数。
+
+- MCP 客户端缓存旧工具列表时，传 `wait_seconds` 61 到 7200 和本批非空 `node_ids`，使用默认 compact，省略 `since`。此时调用下文的 `wait_for_tasks`，返回相同的批次事件。旧客户端自身超时限制仍生效。服务端热加载后发现工具清单变化时发送 `notifications/tools/list_changed`，客户端决定何时刷新。
 
 ### 6.4 `get_node_runs`
 
@@ -661,5 +689,21 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 
 - 不传 `run_id`：返回 `{"runs": [...]}`，默认只返回状态，`view=full` 时与 HTTP `/runs` 相同，包含当前尝试并按运行序号降序排列。
 - 传入 `run_id`：返回该次运行日志，默认末 20 行且最多 4000 字符，仅返回 lines，`view=full` 时与 HTTP `/logs` 相同；`tail` 同时生效；`run_id="current"` 读取当前日志。
+
+### 6.5 `wait_for_tasks`
+
+0.12 默认 `receipt=delta`。一个目标一条当前尝试记录。执行方可在报告中自报本轮变化 `changes` 和需求编号数组 `requirement_ids`，缺省时不推断编号。变更说明最多回传 180 字，编号去重后最多 32 项，每项最多 64 个非空白可打印字符。交付路径、状态和独立核验来自 Mesh，执行方无法用报告覆盖。无变化说明的旧记录仍可读摘要。异常、未测、转交和人工确认保留排查证据。`delta` 不涉及上次查询游标，多次读取相同结果不会清空记录。
+
+0.11 的 `receipt=compact` 保留可选。正常通过的上游仅保留 ID、状态和最多三个交付路径，省略路径时标记 `truncated`。末端任务另带摘要、复验和自测信息。异常、未测、转交和风险保留定位证据。`receipt=full` 或 CLI `--receipt full` 返回 0.10 逐项摘要。三种格式的汇总一致，都不附原始日志。
+
+传入 `session_id`、`canvas_id`、非空 `node_ids` 列表。可选 `timeout_seconds` 为 1 到 7200 的整数，默认 540。超时须短于客户端的工具调用上限。CLI 等价调用为 `python3 cli_mesh.py wait --session-id S --canvas-id C --node-id A --node-id B --timeout-seconds 7200`。
+
+每批只调用一次。返回 `event`、对话和画布 ID、`acceptance` 汇总和精简 `nodes`。全部执行完成为 `completed`，最终验收由主控负责。普通失败和阻塞等其余节点收尾后一次返回 `attention`。有人工确认需求时立即返回 `attention`（含影响排队任务的上游），超时为 `timeout`。等待期间不读取日志，不占执行名额。断开、取消等待或超时都不会取消派发。重连后可用相同 ID 再次等待。
+
+DeepSeek 和 Kimi 先在任务范围内自测并修正。原生 DeepSeek 使用最终答复的 `CLI_MESH_REPORT <单行 JSON>`，无需跨工作区写文件。Kimi 和文件型适配器使用 `$CLI_MESH_RESULT`。两者均限制报告为 64 KB。`self_test` 含 `status`（`passed`、`failed` 或 `skipped`）和非空的 `detail`。报告缺失或无效分别记录为 `missing` 或 `invalid`。自报失败使该轮失败，按原策略重试或转交。自报成功不能替代产物核验或主控设置的 `verify_cmd`。报告文本只用作数据，不执行其中的命令。
+
+`acceptance` 按本批当前轮次汇总状态、自测、独立复验、产物数和验收命令结果。`focus` 定位异常、未测、未配置独立验收和遗留风险。节点带交付摘要、变更文件和风险，缺失的检查不会计入通过。超时或等待人工确认时只返回阶段性结果。`next` 分别为 `final_review`、`resolve_issues` 或 `resume_wait`。
+
+macOS 在读取状态前通过 kqueue 监听画布下的 `.task-events`。状态写入后通知下游进程和等待端。信号可以合并，始终以节点元数据为准。无 kqueue 时在本机进程中检查。异常退出兜底检查不触发模型调用。
 
 工具调用结果的 `content[0].text` 是 JSON 编码的结果字符串，成功时 `isError=false`；工具执行失败时 `content[0].text` 为错误描述且 `isError=true`。

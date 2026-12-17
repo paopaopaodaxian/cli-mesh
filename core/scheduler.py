@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 
-from . import control, execution, history, kimi_sessions, runner, store, workspace
+from . import control, deepseek_sessions, execution, history, kimi_sessions, runner, store, task_events, workspace
 
 
 def _lock():
@@ -22,9 +22,25 @@ def _lock():
 
 
 def _limit():
-    limit = int(os.environ.get("CLI_MESH_MAX_CONCURRENT", "3"))
+    source = "CLI_MESH_MAX_CONCURRENT"
+    value = os.environ.get(source)
+    if value is None:
+        source = store.get_home() / "max_concurrent"
+        try:
+            value = source.read_text(encoding="utf-8").removesuffix("\n")
+        except FileNotFoundError:
+            return 3
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"{source} 无法读取：{exc}") from exc
+        digits = value[1:] if value[:1] in ("+", "-") else value
+        if not digits.isascii() or not digits.isdigit():
+            raise ValueError(f"{source} 必须是单个整数")
+    try:
+        limit = int(value)
+    except ValueError:
+        raise ValueError(f"{source} 必须是 1 到 32 之间的整数") from None
     if not 1 <= limit <= 32:
-        raise ValueError("CLI_MESH_MAX_CONCURRENT 取值须在 1 到 32 之间")
+        raise ValueError(f"{source} 取值须在 1 到 32 之间")
     return limit
 
 
@@ -92,7 +108,8 @@ def _attempt(number, owner):
                 artifact_check=None, verify_exit_code=None, timed_out=False,
                 duration_sec=None, log_truncated=False, log_pruned=False,
                 handoff=None, inputs=[], input_runs={}, workspace=None, decision=None,
-                review_hashes={}, recheck=None, resolution=None, executed_command=None, usage=None, kimi_session=None)
+                review_hashes={}, recheck=None, resolution=None, executed_command=None, usage=None,
+                kimi_session=None, deepseek_session=None)
 
 
 def _launch(key, meta):
@@ -107,6 +124,37 @@ def _launch(key, meta):
     # A persistent MCP server must also reap the independent child after exit.
     threading.Thread(target=proc.wait, daemon=True).start()
     return store.update_node(*key, worker_pid=proc.pid)
+
+
+def prepare_spec(spec, requested):
+    """Validate and resolve a draft without creating or launching a node."""
+    spec["cli"] = control.route(requested, spec["prompt"])
+    kimi_sessions.validate(spec)
+    deepseek_sessions.validate(spec)
+    if not isinstance(spec.get('allow_overlap'), bool):
+        raise ValueError('allow_overlap 必须为布尔值')
+    retries = spec['max_retries']
+    if type(retries) is not int or not 0 <= retries <= 2:
+        raise ValueError('max_retries 必须为 0、1 或 2')
+    if spec.get('verify_cmd') is not None and not isinstance(spec['verify_cmd'], str):
+        raise ValueError('verify_cmd 必须是字符串')
+    for field in ('parent_ids', 'artifacts'):
+        if not isinstance(spec[field], list) or not all(isinstance(v, str) and v.strip() for v in spec[field]):
+            raise ValueError(f'{field} 必须是非空字符串组成的列表')
+    if not spec['cwd'] or not os.path.isdir(spec['cwd']):
+        raise ValueError(f"工作目录不存在：{spec['cwd']}")
+    spec['base_sha'], spec['base_ref'] = workspace.validate(spec)
+    if len(spec['parent_ids']) != len(set(spec['parent_ids'])):
+        raise ValueError('上游节点不能重复')
+    adapters = runner.load_adapters()
+    _, _, command, default = runner.build_command(spec['cli'], spec['prompt'], spec['cwd'], adapters)
+    if spec['timeout'] is None:
+        spec['timeout'] = default
+    if spec['idle_timeout'] is None:
+        spec['idle_timeout'] = runner.get_default_idle_timeout(spec['cli'], adapters)
+    if any(type(spec[k]) is not int or spec[k] < 0 for k in ('timeout', 'idle_timeout')):
+        raise ValueError('超时时间必须为非负整数')
+    return command
 
 
 def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_timeout=None):
@@ -129,6 +177,8 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
             spec = {k: prev.get(k) for k in ('cli', 'prompt', 'label', 'parent_ids',
                     'cwd', 'artifacts', 'verify_cmd', 'timeout', 'idle_timeout')}
             spec.update(kimi_lane=prev.get('kimi_lane'), kimi_fresh=prev.get('kimi_fresh', False),
+                        deepseek_lane=prev.get('deepseek_lane'),
+                        deepseek_fresh=prev.get('deepseek_fresh', False),
                         max_retries=prev.get('max_retries', 0), allow_overlap=False,
                         workspace_mode=prev.get('workspace_mode','shared'),
                         require_review=prev.get('require_review',False))
@@ -137,31 +187,7 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
             if idle_timeout is not None:
                 spec['idle_timeout'] = idle_timeout
         requested = (prev.get("requested_cli") or prev["cli"]) if rerun else spec["cli"]
-        spec["cli"] = control.route(requested, spec["prompt"])
-        kimi_sessions.validate(spec)
-        if not isinstance(spec.get('allow_overlap'), bool):
-            raise ValueError('allow_overlap 必须为布尔值')
-        retries = spec['max_retries']
-        if type(retries) is not int or not 0 <= retries <= 2:
-            raise ValueError('max_retries 必须为 0、1 或 2')
-        if spec.get('verify_cmd') is not None and not isinstance(spec['verify_cmd'], str):
-            raise ValueError('verify_cmd 必须是字符串')
-        for field in ('parent_ids', 'artifacts'):
-            if not isinstance(spec[field], list) or not all(isinstance(v, str) and v.strip() for v in spec[field]):
-                raise ValueError(f'{field} 必须是非空字符串组成的列表')
-        if not spec['cwd'] or not os.path.isdir(spec['cwd']):
-            raise ValueError(f"工作目录不存在：{spec['cwd']}")
-        spec['base_sha'], spec['base_ref'] = workspace.validate(spec)
-        if len(spec['parent_ids']) != len(set(spec['parent_ids'])):
-            raise ValueError('上游节点不能重复')
-        adapters = runner.load_adapters()
-        _, _, command, default = runner.build_command(spec['cli'], spec['prompt'], spec['cwd'], adapters)
-        if spec['timeout'] is None:
-            spec['timeout'] = default
-        if spec['idle_timeout'] is None:
-            spec['idle_timeout'] = runner.get_default_idle_timeout(spec['cli'], adapters)
-        if any(type(spec[k]) is not int or spec[k] < 0 for k in ('timeout', 'idle_timeout')):
-            raise ValueError('超时时间必须为非负整数')
+        command = prepare_spec(spec, requested)
         dep, reason = _dependencies(key, spec['parent_ids'])
         if dep == 'ready':
             conflict = _conflict(spec)
@@ -172,13 +198,15 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
             store.clear_log(*key)
         else:
             store.create_node(sid, cid, node_id=key[2], command=command,
+                              batch_fingerprint=spec.get("batch_fingerprint"),
                               **{k: spec[k] for k in ('cli', 'prompt', 'label', 'parent_ids',
                                                       'cwd', 'artifacts', 'layer')})
         fields = _attempt(attempt, os.getpid())
         fields.update(cli=spec["cli"], requested_cli=requested, fallback_from=None,
                       fallback_reason=None, initial_hashes=None, command=command, retry_index=0, **{k: spec[k] for k in (
             'timeout', 'idle_timeout', 'verify_cmd', 'max_retries', 'allow_overlap',
-            'workspace_mode', 'require_review', 'base_sha', 'base_ref', 'kimi_lane', 'kimi_fresh')})
+            'workspace_mode', 'require_review', 'base_sha', 'base_ref', 'kimi_lane', 'kimi_fresh',
+            'deepseek_lane', 'deepseek_fresh')})
         if reason:
             fields['reason'] = reason
         if dep == 'blocked':
@@ -203,6 +231,11 @@ def _fail(key, exc):
 
 
 def _claim(key, run_id, inline):
+    with task_events.subscribe(store._canvas_dir(*key[:2])) as wait:
+        return _await_slot(key, run_id, inline, wait)
+
+
+def _await_slot(key, run_id, inline, wait):
     while True:
         with _lock():
             meta = store.get_node(*key)
@@ -221,8 +254,12 @@ def _claim(key, run_id, inline):
                         if not conflict:
                             parents = [store.get_node(*key[:2], p) for p in meta['parent_ids']]
                             runs = {n['node_id']: n.get('run_id') for n in parents}
-                            template = runner.load_adapters()['kimi']['cmd'] if meta['cli'] == 'kimi' else None
-                            lane = kimi_sessions.reserve(locks, key[0], meta, parents, template)
+                            cli = meta['cli']
+                            lane = None
+                            if cli in ('kimi', 'deepseek'):
+                                template = runner.load_adapters()[cli]['cmd']
+                                reserve = kimi_sessions.reserve if cli == 'kimi' else deepseek_sessions.reserve
+                                lane = reserve(locks, key[0], meta, parents, template)
                             if lane is not False:
                                 active = store.update_node(*key, status='running', reason='',
                                                            started_at=store.utc_now_iso(), input_runs=runs)
@@ -242,7 +279,10 @@ def _claim(key, run_id, inline):
                                               ended_at=store.utc_now_iso())
             if meta.get('reason') != reason:
                 store.update_node(*key, reason=reason)
-        time.sleep(1.0 if dep == "waiting_review" else 0.2)
+        if dep in ("waiting_review", "queued"):
+            wait(5)  # recovery for interrupted or legacy workers
+        else:
+            time.sleep(.2)  # global slots can be released by other canvases
 
 
 def work(key, run_id, on_log=None, inline=False):

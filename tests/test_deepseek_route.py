@@ -203,6 +203,24 @@ class DeepseekRouteTests(unittest.TestCase):
 
 
 class DeepSeekStreamTests(unittest.TestCase):
+    SID = "session-12345678-1234-4234-8234-123456789abc"
+    SID2 = "session-87654321-4321-4321-8321-cba987654321"
+    CWD = "/work/project"
+
+    @staticmethod
+    def _step(total, inp, out, cache=10):
+        return json.dumps({"type": "status", "phase": "step_end", "usage": {
+            "inputTokens": inp, "outputTokens": out,
+            "cacheReadTokens": cache, "totalTokens": total,
+        }})
+
+    @staticmethod
+    def _final(sid=None, text="ok"):
+        event = {"type": "final", "reason": {"kind": "completed"}, "text": text}
+        if sid is not None:
+            event["sessionId"] = sid
+        return json.dumps(event)
+
     def test_meter_does_not_double_count_cache(self):
         stream = Stream()
         usage = dict(inputTokens=9, cacheReadTokens=10, outputTokens=2, totalTokens=21)
@@ -221,6 +239,79 @@ class DeepSeekStreamTests(unittest.TestCase):
         self.assertTrue(stream.error)
         self.assertIsNone(stream.usage)
         self.assertTrue(Stream().finish())
+
+    def test_session_metadata_and_latest_context_keep_cumulative_usage(self):
+        stream = Stream()
+        session = json.dumps({"type": "session", "sessionId": self.SID,
+                              "cwd": self.CWD, "payload": "PRIVATE"})
+        self.assertIsNone(stream.feed(session))
+        stream.feed(self._step(21, 9, 2))
+        stream.feed(self._step(30, 8, 12))
+        self.assertEqual(stream.feed(self._final(self.SID)), "ok")
+        self.assertIsNone(stream.finish())
+        self.assertEqual((stream.sid, stream.cwd, stream.context), (self.SID, self.CWD, 30))
+        self.assertEqual(stream.usage, dict(
+            model="deepseek", source="actual", input_tokens=37,
+            output_tokens=14, cached_tokens=20, total_tokens=51,
+        ))
+        self.assertNotIn("PRIVATE", stream.text + stream.error)
+
+    def test_missing_session_id_keeps_success_usage_and_context(self):
+        stream = Stream()
+        stream.feed(self._step(21, 9, 2))
+        stream.feed(self._final())
+        self.assertIsNone(stream.finish())
+        self.assertEqual((stream.sid, stream.cwd), ("", ""))
+        self.assertEqual(stream.context, 21)
+        self.assertEqual(stream.usage["total_tokens"], 21)
+
+    def test_conflicting_or_malformed_session_id_is_cleared_on_finish(self):
+        cases = (
+            ("bad-format", {"type": "session", "sessionId": "not-a-session-id", "cwd": self.CWD},
+             self._final(self.SID)),
+            ("missing-prefix", {"type": "session",
+                                "sessionId": "12345678-1234-4234-8234-123456789abc",
+                                "cwd": self.CWD}, self._final(self.SID)),
+            ("missing-cwd", {"type": "session", "sessionId": self.SID},
+             self._final(self.SID)),
+            ("missing-final-id", {"type": "session", "sessionId": self.SID, "cwd": self.CWD},
+             self._final()),
+            ("final-conflict", {"type": "session", "sessionId": self.SID, "cwd": self.CWD},
+             self._final(self.SID2)),
+            ("no-session-event", None, self._final(self.SID)),
+        )
+        for name, session, final in cases:
+            with self.subTest(name=name):
+                stream = Stream()
+                if session is not None:
+                    stream.feed(json.dumps(session))
+                stream.feed(self._step(21, 9, 2))
+                stream.feed(final)
+                self.assertIsNone(stream.finish())
+                self.assertEqual(stream.sid, "")
+                self.assertEqual(stream.text, "ok")
+                self.assertEqual(stream.context, 21)
+                self.assertEqual(stream.usage["total_tokens"], 21)
+
+    def test_duplicate_conflicting_session_event_clears_sid(self):
+        stream = Stream()
+        stream.feed(json.dumps({"type": "session", "sessionId": self.SID, "cwd": self.CWD}))
+        stream.feed(json.dumps({"type": "session", "sessionId": self.SID, "cwd": "/other"}))
+        stream.feed(self._final(self.SID))
+        self.assertIsNone(stream.finish())
+        self.assertEqual(stream.sid, "")
+
+    def test_unreliable_usage_zeroes_context(self):
+        stream = Stream()
+        stream.feed(json.dumps({"type": "session", "sessionId": self.SID, "cwd": self.CWD}))
+        stream.feed(self._step(21, 9, 2))
+        stream.feed(json.dumps({"type": "status", "phase": "step_end",
+                                "usage": {"inputTokens": 1, "outputTokens": 1,
+                                          "totalTokens": 99}}))
+        stream.feed(self._final(self.SID))
+        self.assertIsNone(stream.finish())
+        self.assertEqual(stream.context, 0)
+        self.assertIsNone(stream.usage)
 
 
 if __name__ == "__main__":

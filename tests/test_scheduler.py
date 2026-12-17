@@ -6,12 +6,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from core import history, runner, store
+from core import history, runner, scheduler, store
 
 
 TERMINAL_STATUSES = {"done", "failed", "blocked"}
@@ -316,6 +317,78 @@ class SchedulerTests(unittest.TestCase):
         self.assertIn("rerun-attempt-1", old_log)
         self.assertNotIn("rerun-attempt-2", old_log)
         self.assertIn("rerun-attempt-2", current_log)
+
+
+class ConcurrencyLimitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name) / "home"
+        self.home.mkdir()
+        patcher = patch.dict(os.environ, {"CLI_MESH_HOME": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("CLI_MESH_MAX_CONCURRENT", None)
+
+    def _write_limit(self, content: str) -> Path:
+        path = self.home / "max_concurrent"
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_defaults_to_three_without_file(self) -> None:
+        self.assertFalse((self.home / "max_concurrent").exists())
+        self.assertEqual(scheduler._limit(), 3)
+
+    def test_reads_file_value_and_trailing_newline(self) -> None:
+        self._write_limit("8")
+        self.assertEqual(scheduler._limit(), 8)
+        self._write_limit("8\n")
+        self.assertEqual(scheduler._limit(), 8)
+        self._write_limit("8\r\n")
+        self.assertEqual(scheduler._limit(), 8)
+
+    def test_environment_overrides_file(self) -> None:
+        self._write_limit("8")
+        with patch.dict(os.environ, {"CLI_MESH_MAX_CONCURRENT": "2"}):
+            self.assertEqual(scheduler._limit(), 2)
+        with patch.dict(os.environ, {"CLI_MESH_MAX_CONCURRENT": "1"}):
+            self.assertEqual(scheduler._limit(), 1)
+        with patch.dict(os.environ, {"CLI_MESH_MAX_CONCURRENT": "32"}):
+            self.assertEqual(scheduler._limit(), 32)
+
+    def test_invalid_file_values_raise(self) -> None:
+        for content in ("", "abc", "8\n9", "3.5", " 8", "8 9", "8\n\n"):
+            with self.subTest(content=content):
+                path = self._write_limit(content)
+                with self.assertRaises(ValueError) as caught:
+                    scheduler._limit()
+                self.assertIn(str(path), str(caught.exception))
+
+    def test_file_out_of_range_raises(self) -> None:
+        for content in ("0", "33", "-1", "33\n"):
+            with self.subTest(content=content):
+                _ = self._write_limit(content)
+                with self.assertRaises(ValueError) as caught:
+                    scheduler._limit()
+                self.assertIn("1 到 32", str(caught.exception))
+
+    def test_invalid_environment_raises(self) -> None:
+        self._write_limit("8")
+        for value in ("abc", "", "3.5"):
+            with self.subTest(value=value):
+                with patch.dict(os.environ, {"CLI_MESH_MAX_CONCURRENT": value}):
+                    with self.assertRaises(ValueError) as caught:
+                        scheduler._limit()
+                    self.assertIn("CLI_MESH_MAX_CONCURRENT", str(caught.exception))
+
+    def test_environment_out_of_range_raises(self) -> None:
+        self._write_limit("8")
+        for value in ("0", "33", "-1"):
+            with self.subTest(value=value):
+                with patch.dict(os.environ, {"CLI_MESH_MAX_CONCURRENT": value}):
+                    with self.assertRaises(ValueError) as caught:
+                        scheduler._limit()
+                    self.assertIn("1 到 32", str(caught.exception))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,6 @@
 function meshScene(groups, expanded) {
   const owner = {x:0,width:198,height:144,color:"#7569db"};
   const boxes=[owner], links=[], nodes=new Map(), membership=new Map();
-  const bySource=new Map();
   for (const g of groups) {
     g.open=expanded(g);
     g.local=meshLayout(g.open?g.tasks.map(t=>({
@@ -14,22 +13,22 @@ function meshScene(groups, expanded) {
     g.width=g.local.width ? g.local.width+32 : 298;
     g.height=g.local.height?g.local.height+102:124;
     for(const task of g.tasks) membership.set(task,g);
-    if(!bySource.has(g.source)) bySource.set(g.source,[]);
-    bySource.get(g.source).push(g);
+  }
+  const related=new Map(groups.map(g=>[g,new Set()]));
+  for (const g of groups) {
+    for (const [parent] of g.edges) {
+      const other=membership.get(parent);
+      if (!other || other===g) continue;
+      related.get(g).add(other);
+      related.get(other).add(g);
+    }
   }
   const racks=[];
-  for (const parts of bySource.values()) {
-    const items=parts.map(g=>({id:g.key,width:g.width,height:g.height,
-      parents:g.edges.map(([p])=>membership.get(p).key)}));
-    if (parts.length>1 && items.some(item=>item.parents.length)) {
-      racks.push({parts,layout:meshLayout(items,76,22)});
-    } else {
-      for (const g of parts) {
-        const last=racks.at(-1);
-        if (!g.open && last?.compact && last.parts.length<3) last.parts.push(g);
-        else racks.push({parts:[g],compact:!g.open});
-      }
-    }
+  for (const g of groups) {
+    const last=racks.at(-1);
+    const connected=last && last.parts.some(other=>related.get(g).has(other));
+    if (!g.open && last?.compact && last.parts.length<3 && !connected) last.parts.push(g);
+    else racks.push({parts:[g],compact:!g.open});
   }
   for (const rack of racks) {
     rack.layout ||= meshLayout(rack.parts.map(g=>({id:g.key,parents:[],width:g.width,height:g.height})),72,22);

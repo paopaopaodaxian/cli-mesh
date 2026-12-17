@@ -85,6 +85,48 @@
       table.appendChild(body); modelSection.appendChild(table);
     }
 
+    const sessionSection = section(root, '按会话汇总');
+    const sessions = (Array.isArray(data.sessions) ? data.sessions : []).filter(function (session) {
+      return session && typeof session === 'object';
+    });
+    if (!sessions.length) empty(sessionSection, '暂无会话用量记录');
+    else {
+      sessionSection.appendChild(el('div', '仅统计能识别会话 ID 的派发记录，已包含在上方总量中。', { color: '#64748b', fontSize: '11px', marginBottom: '4px' }));
+      const cliNames = { deepseek: 'DeepSeek', kimi: 'Kimi' };
+      const groups = Object.create(null);
+      sessions.forEach(function (session) {
+        const key = String(session.cli || '').trim().toLowerCase() || 'unknown';
+        (groups[key] = groups[key] || []).push(session);
+      });
+      const keys = ['deepseek', 'kimi'].filter(function (key) { return groups[key]; })
+        .concat(Object.keys(groups).filter(function (key) { return key !== 'deepseek' && key !== 'kimi'; }));
+      keys.forEach(function (key) {
+        const list = groups[key];
+        const group = el('div', null, { marginTop: '8px', padding: '8px', borderRadius: '9px', background: '#faf5ff', border: '1px solid #ede9fe' });
+        group.appendChild(el('div', (cliNames[key] || (key === 'unknown' ? '未识别' : key)) + ' · ' + list.length + ' 个会话', { color: '#5b21b6', fontSize: '12px', fontWeight: '700', marginBottom: '2px' }));
+        list.forEach(function (session) {
+          const rawId = session.id == null ? '' : String(session.id);
+          const short = rawId.replace(/^session[-_]/, '').slice(0, 8);
+          const item = el('div', null, { marginTop: '6px', padding: '8px', border: '1px solid #ede9fe', borderRadius: '8px', background: '#fffeff' });
+          const idLine = el('div', '会话 ' + short, { color: '#4c1d95', fontWeight: '650', fontVariantNumeric: 'tabular-nums' });
+          idLine.title = rawId || '未识别会话';
+          item.appendChild(idLine);
+          item.appendChild(el('div', (session.lane ? '工作线 ' + session.lane : '独立会话') + ' · 第 ' + text(session.turn) + ' 轮 · 复用 ' + format(session.reuses) + ' 次', { color: '#64748b', fontSize: '11px', marginTop: '2px' }));
+          const stats = el('div', null, { display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: '7px 8px', marginTop: '7px' });
+          metric(stats, '实报总量', session.actual_tokens, '#6d28d9');
+          metric(stats, '输入（含缓存）', session.input_tokens);
+          metric(stats, '输出', session.output_tokens);
+          metric(stats, '缓存读取', session.cached_tokens);
+          metric(stats, '估算', session.estimated_tokens, '#7e22ce');
+          metric(stats, '未统计', session.unmeasured, '#5b4670');
+          item.appendChild(stats);
+          group.appendChild(item);
+        });
+        sessionSection.appendChild(group);
+      });
+      sessionSection.appendChild(el('div', '缓存读取已计入输入。估算量不计入实报总量。', { marginTop: '7px', color: '#64748b', fontSize: '11px', lineHeight: '1.5' }));
+    }
+
     const taskSection = section(root, '按任务明细');
     if (!tasks.length) empty(taskSection, '暂无任务用量明细');
     tasks.forEach(function (task) {

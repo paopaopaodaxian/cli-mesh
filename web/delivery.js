@@ -5,6 +5,10 @@
     return ({rechecked:'已复验通过', passed:'验收通过', failed:'验收失败', artifacts_checked:'产物已核验', skipped:'未执行验收', not_requested:'未配置验收'})[value] || '未记录';
   }
 
+  function selfTestVerdict(value) {
+    return ({passed:'通过', failed:'未通过', skipped:'已跳过', missing:'未提供', invalid:'格式无效'})[value] || '格式无效';
+  }
+
   function text(value) {
     return value == null ? '' : String(value).trim();
   }
@@ -64,6 +68,10 @@
     const workspace = node.workspace && typeof node.workspace === 'object' ? node.workspace : {};
     const summary = text(handoff.summary);
     const verification = text(handoff.verification);
+    const selfTest = handoff.self_test && typeof handoff.self_test === 'object' &&
+      !Array.isArray(handoff.self_test) ? handoff.self_test : null;
+    const selfTestStatus = selfTest ? text(selfTest.status) : '';
+    const selfTestDetail = selfTest && typeof selfTest.detail === 'string' ? selfTest.detail.trim() : '';
     const changed = items(handoff.changed_files);
     const risks = items(handoff.open_risks);
     const inputs = Array.isArray(node.inputs) ? node.inputs.filter(function (item) {
@@ -73,7 +81,7 @@
     const base = text(workspace.base_sha);
     const path = text(workspace.path);
     const workspaceChanged = items(workspace.changed_files);
-    if (!summary && !verification && !changed.length && !risks.length && !inputs.length &&
+    if (!summary && !verification && !selfTest && !changed.length && !risks.length && !inputs.length &&
         !mode && !base && !path && !workspaceChanged.length) return;
 
     host.hidden = false;
@@ -86,9 +94,14 @@
       const box = section(host, '成果摘要');
       if (summary) box.appendChild(el('div', summary, wrapStyle));
       if (verification) {
-        box.appendChild(el('div', '验证', labelStyle));
+        box.appendChild(el('div', 'Mesh 独立核验', labelStyle));
         box.appendChild(el('div', verdict(verification), wrapStyle));
       }
+    }
+    if (selfTest) {
+      const box = section(host, '执行方自测');
+      box.appendChild(el('div', selfTestVerdict(selfTestStatus), wrapStyle));
+      if (selfTestDetail) box.appendChild(el('div', selfTestDetail, wrapStyle));
     }
     if (changed.length) list(section(host, '变更文件（' + changed.length + '）'), changed);
     if (risks.length) list(section(host, '风险（' + risks.length + '）'), risks, 4);
@@ -106,7 +119,7 @@
           list(item, inputChanged, 3);
         }
         if (text(input.verification)) {
-          item.appendChild(el('div', '验证', labelStyle));
+          item.appendChild(el('div', 'Mesh 独立核验', labelStyle));
           item.appendChild(el('div', verdict(input.verification), wrapStyle));
         }
         body.appendChild(item);

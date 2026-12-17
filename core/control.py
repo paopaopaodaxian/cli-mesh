@@ -20,6 +20,19 @@ def route(cli, prompt):
     return "shell" if prompt in LOCAL else "deepseek"
 
 
+def goal_prompt(cli, prompt, steps):
+    """Keep dependent steps in one model invocation, never in a shell command."""
+    if not isinstance(steps, list) or not steps or not all(
+            isinstance(s, str) and s.strip() and "\0" not in s for s in steps):
+        raise ValueError("steps 必须是非空字符串组成的非空列表")
+    from . import runner
+    adapter = route(cli, prompt)
+    if adapter == "shell" or not isinstance(runner.load_adapters().get(adapter, {}).get("cmd"), list):
+        raise ValueError("steps 只用于模型任务，不能拼入 Shell")
+    instructions = "\n".join(f"{i}. {s.strip()}" for i, s in enumerate(steps, 1))
+    return f"{prompt}\n同一目标内依次完成以下步骤，统一交付，勿再次派发。\n{instructions}"
+
+
 def view_of(args, default="compact", *, usage=False):
     view = args.get("view", default)
     if view not in VIEWS and not (usage and view == "usage"):
@@ -152,3 +165,54 @@ def status(args):
             response = {"unchanged": True, **({"timed_out": True} if wait else {})}
         response["revision"] = revision
         return response
+
+
+def wait_for_tasks(args, cancel=None):
+    """Collect terminal outcomes together. A pending human decision can interrupt."""
+    from . import task_events
+    mode = args.get("receipt", "delta")
+    if mode not in brief.RECEIPTS:
+        raise ValueError("receipt 须为 delta、compact 或 full")
+    ids = args.get("node_ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and i.strip() for i in ids):
+        raise ValueError("node_ids 须为本批非空任务 ID 列表")
+    ids = list(dict.fromkeys(ids))
+    timeout = args.get("timeout_seconds", 540)
+    if type(timeout) is not int or not 1 <= timeout <= 7200:
+        raise ValueError("timeout_seconds 须为 1 到 7200")
+    cid = args["canvas_id"]
+    sid = store.resolve_effective_session_id(args["session_id"], cid)
+    deadline = time.monotonic() + timeout
+    with task_events.subscribe(store._canvas_dir(sid, cid), cancel) as wait:
+        while True:
+            if cancel and cancel.is_set():
+                raise InterruptedError("已取消等待，任务继续执行")
+            nodes = {}
+            pending = list(reversed(ids))
+            while pending:
+                nid = pending.pop()
+                if nid in nodes:
+                    continue
+                node = store.get_node(sid, cid, nid)
+                if node["status"] in ("queued", "running"):
+                    owner = node.get("worker_pid") or node.get("pid")
+                    if owner and not store._is_pid_alive(owner):
+                        store.reap_stale_running_nodes()
+                        node = store.get_node(sid, cid, nid)
+                nodes[nid] = node
+                if node["status"] == "queued":
+                    pending.extend(node.get("parent_ids") or [])
+            issues = [i for i, n in nodes.items() if n["status"] in ("failed", "blocked", "review")]
+            remaining = deadline - time.monotonic()
+            if any(nodes[i]["status"] == "review" for i in issues):
+                event = "attention"
+            elif all(nodes[i]["status"] in ("done", "failed", "blocked") for i in ids):
+                event = "attention" if issues else "completed"
+            elif remaining <= 0:
+                event = "timeout"
+            else:
+                wait(min(remaining, 30))  # safety check for a dead worker, no MCP reply
+                continue
+            selected = dict.fromkeys(ids + issues)
+            return {"event": event, "session_id": sid, "canvas_id": cid,
+                    **brief.acceptance([nodes[i] for i in selected], ids, event, receipt=mode)}

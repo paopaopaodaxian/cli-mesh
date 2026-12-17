@@ -23,6 +23,15 @@ if "run_node" in globals():
     import sys
 
     _server = sys.modules.get(f"{__package__}.mcp_server")
+    if _server and "handoff" not in _server._WATCHED_CORE_FILES:
+        _handoff = sys.modules.get(f"{__package__}.handoff")
+        if _handoff is not None:
+            importlib.reload(_handoff)
+    if _server and "rollup" not in _server._WATCHED_CORE_FILES:
+        for _name in ("context", "rollup"):
+            _mod = sys.modules.get(f"{__package__}.{_name}")
+            if _mod is not None:
+                importlib.reload(_mod)
     if _server and "control" not in _server._WATCHED_CORE_FILES:
         for _name in ("brief", "control", "execution", "scheduler", "mcp_server"):
             _mod = sys.modules.get(f"{__package__}.{_name}")
@@ -409,9 +418,14 @@ def run_node(
     require_review: bool = False,
     kimi_lane: Optional[str] = None,
     kimi_fresh: bool = False,
+    deepseek_lane: Optional[str] = None,
+    deepseek_fresh: bool = False,
+    steps: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    from . import scheduler
+    from . import control, scheduler
 
+    if steps is not None:
+        prompt = control.goal_prompt(cli, prompt, steps)
     return scheduler.submit(
         session_id, canvas_id, node_id, background=background, on_log=on_log,
         spec=dict(cli=cli, label=label, prompt=prompt, parent_ids=parent_ids or [],
@@ -419,7 +433,8 @@ def run_node(
                   artifacts=artifacts or [], timeout=timeout, idle_timeout=idle_timeout,
                   allow_overlap=allow_overlap, max_retries=max_retries, verify_cmd=verify_cmd,
                   workspace_mode=workspace_mode, require_review=require_review,
-                  kimi_lane=kimi_lane, kimi_fresh=kimi_fresh),
+                  kimi_lane=kimi_lane, kimi_fresh=kimi_fresh,
+                  deepseek_lane=deepseek_lane, deepseek_fresh=deepseek_fresh),
     )
 
 

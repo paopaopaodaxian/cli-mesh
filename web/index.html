@@ -340,8 +340,12 @@
     .node-log-preview.reason.failed, .node-log-preview.reason.blocked { color: #a33c45; }
     .node-log-preview.reason span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
     .node-card-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 7px; }
-    .node-kimi-session { min-width: 0; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5750ba; font-size: 9px; line-height: 14px; }
-    .node-card.has-kimi-session .node-title { margin: 7px 0 4px; }
+    .node-kimi-session, .node-session { display: flex; align-items: center; min-width: 0; margin-top: 4px; overflow: hidden; color: #5750ba; font-size: 9px; line-height: 14px; white-space: nowrap; }
+    .node-session-lane { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .node-session-state, .node-session-usage { flex: 0 0 auto; }
+    .node-session-usage { color: #6c67a8; font-variant-numeric: tabular-nums; }
+    .node-session-usage.estimated { color: #8a7f9e; }
+    .node-card.has-kimi-session .node-title, .node-card.has-session .node-title { margin: 7px 0 4px; }
     .node-attempt, .node-retry { color: var(--muted); font-size: 10px; white-space: nowrap; }
     .node-retry { color: var(--faint); }
     .node-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; color: var(--faint); font-size: 10px; }
@@ -383,6 +387,7 @@
     .quick-meta-label { color: var(--faint); font-size: 9px; letter-spacing: .4px; }
     .quick-meta-value { margin-top: 5px; color: #475467; font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
     .kimi-session-reason { margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .session-context-note { margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
     .verification-summary { margin-bottom: 15px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-subtle); }
     .verification-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #475467; font-size: 11px; font-weight: 700; }
     .verification-detail { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -536,12 +541,13 @@
     #digestButton { font-size:12px; padding:0 11px; min-height:30px; flex-shrink:0; }
     .session-context { flex-wrap:wrap; gap:8px; }
     .session-context-main { flex:1 1 175px; }
-    #contextStrip { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; width:100%; padding:8px 0 1px; margin-top:5px; text-align:left; background:none; border:0; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    #contextStrip { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; width:100%; min-width:0; max-width:100%; padding:8px 0 5px; margin-top:5px; line-height:1.45; text-align:left; white-space:normal; overflow-wrap:anywhere; background:none; border:0; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
     #contextStrip:hover .ctx-link { text-decoration:underline; }
     .ctx-link { color:var(--accent-dark); font-weight:600; }
-    .ctx-part { display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .ctx-part { display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap; min-width:0; max-width:100%; }
+    .ctx-part > * { min-width:0; max-width:100%; overflow-wrap:anywhere; }
     .ctx-part b { color:var(--ink); font-weight:600; }
-    .ctx-track { display:block; width:92px; height:6px; border-radius:6px; background:#e8edf4; overflow:hidden; }
+    .ctx-track { display:block; flex:0 0 auto; width:92px; height:6px; border-radius:6px; background:#e8edf4; overflow:hidden; }
     .ctx-fill { display:block; height:100%; border-radius:inherit; background:currentColor; }
     .ctx-track, .ctx-note { color:var(--muted); }
     [data-level="0"] { color:#07805c; }
@@ -698,7 +704,7 @@
     .mesh-world.distant .with-issues { border-color:#eb8992; }
     .mesh-world.distant .node-card .node-title { font-size:22px; -webkit-line-clamp:3; }
     .mesh-world.distant .node-log-preview,.mesh-world.distant .node-card-meta,
-    .mesh-world.distant .node-footer,.mesh-world.distant .node-kimi-session { display:none; }
+    .mesh-world.distant .node-footer,.mesh-world.distant .node-kimi-session,.mesh-world.distant .node-session { display:none; }
     .mesh-world.distant .node-topline>* { font-size:17px; height:30px; }
     @media(max-width:1050px) {
       .canvas-summary { gap:5px; }
@@ -747,7 +753,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.9.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.12.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -843,8 +849,9 @@
         <div id="delivery" hidden></div>
         <div class="node-quick-meta">
           <div id="drawerKimiSession" class="quick-meta-item wide" hidden>
-            <div class="quick-meta-label">Kimi 工作线 / 会话</div>
+            <div id="drawerSessionLabel" class="quick-meta-label">工作线 / 会话</div>
             <div id="drawerKimiSessionValue" class="quick-meta-value"></div>
+            <div id="drawerSessionContext" class="session-context-note" hidden></div>
             <div id="drawerKimiSessionReason" class="kimi-session-reason" hidden></div>
           </div>
           <div class="quick-meta-item"><div class="quick-meta-label">执行耗时</div><div id="drawerDuration" class="quick-meta-value">—</div></div>
@@ -1017,7 +1024,11 @@
       const CURRENT_RUN = "__current__";
       const STATUS_LABELS = { unknown:"未见返回", resolved:"异常已解决", review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
       const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
-      const KIMI_SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
+      const SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
+      const SESSION_PROVIDERS = [
+        { field: "deepseek_session", label: "DeepSeek", cli: "deepseek" },
+        { field: "kimi_session", label: "Kimi", cli: "kimi" }
+      ];
       const CLI_COLORS = {
         antigravity: "#0ea5e9",
         Antigravity: "#0ea5e9",
@@ -1117,7 +1128,9 @@
         historyNote: document.getElementById("historyNote"),
         drawerReason: document.getElementById("drawerReason"),
         drawerKimiSession: document.getElementById("drawerKimiSession"),
+        drawerSessionLabel: document.getElementById("drawerSessionLabel"),
         drawerKimiSessionValue: document.getElementById("drawerKimiSessionValue"),
+        drawerSessionContext: document.getElementById("drawerSessionContext"),
         drawerKimiSessionReason: document.getElementById("drawerKimiSessionReason"),
         drawerDuration: document.getElementById("drawerDuration"),
         drawerExitCode: document.getElementById("drawerExitCode"),
@@ -1281,31 +1294,69 @@
         return Number.isInteger(value) && value >= 0 ? value : 0;
       }
 
-      function kimiSessionInfo(node) {
-        const session = node?.kimi_session;
-        if (!session || typeof session !== "object" || Array.isArray(session)) return null;
-        const lane = String(session.lane || "").trim();
-        const mode = String(session.mode || "").trim();
-        const turn = Number(session.turn);
-        if ((!lane && mode !== "fresh") || !Object.prototype.hasOwnProperty.call(KIMI_SESSION_MODE_LABELS, mode) || !Number.isInteger(turn) || turn < 1) return null;
+      function parseSession(raw) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+        const lane = String(raw.lane || "").trim();
+        const mode = String(raw.mode || "").trim();
+        const turn = Number(raw.turn);
+        if ((!lane && mode !== "fresh") || !Object.prototype.hasOwnProperty.call(SESSION_MODE_LABELS, mode) || !Number.isInteger(turn) || turn < 1) return null;
+        let context = null;
+        if (raw.context !== null && raw.context !== undefined && raw.context !== "") {
+          const value = Number(raw.context);
+          if (Number.isFinite(value) && value >= 0) context = value;
+        }
         return {
           lane,
-          modeLabel: KIMI_SESSION_MODE_LABELS[mode],
+          mode,
+          modeLabel: raw.branched_from && mode === "new" ? "并行新开" : SESSION_MODE_LABELS[mode],
           turn,
-          id: String(session.id || "").trim(),
-          reason: String(session.reason || "").trim()
+          id: String(raw.id || "").trim(),
+          reason: String(raw.reason || "").trim(),
+          context
         };
       }
 
-      function kimiSessionSummary(session) {
-        return session.lane ? `工作线 ${session.lane} · ${session.modeLabel} · 第 ${session.turn} 轮` : "独立会话";
+      function sessionInfo(node) {
+        if (!node || typeof node !== "object") return null;
+        const cli = String(node.cli || "").trim().toLowerCase();
+        const providers = [...SESSION_PROVIDERS].sort((a, b) => (b.cli === cli) - (a.cli === cli));
+        for (const provider of providers) {
+          const session = parseSession(node[provider.field]);
+          if (session) return { ...session, provider: provider.label };
+        }
+        return null;
       }
 
-      function shortKimiSessionId(id) {
+      function sessionSummary(session) {
+        if (!session) return "";
+        const mode = session.lane ? session.modeLabel : (session.mode === "fresh" ? "独立会话" : session.modeLabel);
+        return `${session.lane ? `工作线 ${session.lane} · ${mode}` : mode} · 第 ${session.turn} 轮`;
+      }
+
+      function shortSessionId(id) {
         const value = String(id || "").trim();
         if (!value) return "—";
-        const bare = value.replace(/^session_/, "");
-        return `session_${bare.slice(0, 8)}${bare.length > 8 ? "…" : ""}`;
+        const bare = value.replace(/^session[-_]/, "");
+        return bare.slice(0, 8) + (bare.length > 8 ? "…" : "");
+      }
+
+      function formatTokensK(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number < 0) return "";
+        return number >= 1000000 ? `${Math.round(number / 10000) / 100}M` : number >= 1000 ? `${Math.round(number / 100) / 10}K` : String(Math.round(number));
+      }
+
+      function nodeUsageInfo(node) {
+        const usage = node?.usage;
+        if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
+        if (usage.total_tokens == null) return null;
+        const total = Number(usage.total_tokens);
+        if (!Number.isFinite(total) || total < 0) return null;
+        const actual = usage.source === "actual";
+        const label = `${actual ? "" : "约 "}${formatTokensK(total)} Token`;
+        const title = [usage.model, actual ? "实报" : "估算",
+          `${Math.round(total).toLocaleString("zh-CN")} tokens`].filter(Boolean).join(" · ");
+        return { total: Math.round(total), actual, estimated: !actual, label, title };
       }
 
       function reasonInfo(node) {
@@ -1867,7 +1918,9 @@
         const session = detail.session || {};
         const canvases = Array.isArray(detail.canvases) ? detail.canvases : [];
         usageButton.disabled = false;
-        monitor.load(session);
+        const outsidePool = canvases.reduce((n, c) => n + (c.nodes || []).filter(task =>
+          task.cli === "deepseek" && task.status === "running" && !task.deepseek_session?.lane).length, 0);
+        monitor.load({...session, outsidePool});
         els.canvasSessionTitle.textContent = session.title || session.session_id || "未命名对话";
         els.canvasSessionTitle.title = session.title || session.session_id || "";
         els.renameSessionButton.hidden = false;
@@ -2205,16 +2258,17 @@
         const status = normalizeStatus(node.status);
         const agent = agentView(node);
         const verification = showVerification(node) ? VERIFICATION_LABELS[normalizeVerification(node)] : "";
-        const kimiSession = kimiSessionInfo(node);
-        const sessionSummary = kimiSession ? kimiSessionSummary(kimiSession) : "";
+        const session = sessionInfo(node);
+        const sessionText = sessionSummary(session);
+        const usage = nodeUsageInfo(node);
         const selected = state.selectedNode?.nodeId === node.node_id && state.selectedNode?.canvasId === cid;
-        const card = element("button", `node-card ${status}${selected ? " selected" : ""}${kimiSession ? " has-kimi-session" : ""}`);
+        const card = element("button", `node-card ${status}${selected ? " selected" : ""}${session ? " has-kimi-session has-session" : ""}`);
         card.type = "button";
         card.dataset.nodeId = node.node_id;
         card.dataset.canvasId = cid;
         card.style.setProperty("--cli", cliColor(node.cli));
         card.setAttribute("aria-pressed", String(selected));
-        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${sessionSummary ? `，${sessionSummary}` : ""}`);
+        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${session ? `，${session.provider} ${sessionText}` : ""}${usage ? `，本轮 ${usage.label}` : ""}`);
 
         const top = element("div", "node-topline");
         const badge = element("span", "cli-badge");
@@ -2251,9 +2305,21 @@
         meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : node.fallback_from ? "Kimi 接手" : `第 ${attemptNumber(node)} 次`));
         if (maxRetries(node)) meta.appendChild(element("span", "node-retry", `重试 ${retryIndex(node)}/${maxRetries(node)}`));
         card.appendChild(meta);
-        if (kimiSession) {
-          const sessionLine = element("div", "node-kimi-session", sessionSummary);
-          sessionLine.title = sessionSummary;
+        if (session) {
+          const sessionLine = element("div", "node-kimi-session node-session");
+          sessionLine.dataset.provider = session.provider;
+          const lanePart = element("span", "node-session-lane", session.lane ? `工作线 ${session.lane}` : "独立会话");
+          const statePart = element("span", "node-session-state", session.lane ? ` · ${session.modeLabel} · 第 ${session.turn} 轮` : ` · 第 ${session.turn} 轮`);
+          sessionLine.append(lanePart, statePart);
+          if (usage) {
+            sessionLine.appendChild(element("span", `node-session-usage${usage.actual ? "" : " estimated"}`, ` · ${usage.label}`));
+          }
+          const titleParts = [session.provider, sessionText];
+          if (session.id) titleParts.push(`ID ${session.id}`);
+          if (usage) titleParts.push(`本轮 ${usage.title}`);
+          if (session.context !== null) titleParts.push(`最近上下文 ${formatTokensK(session.context)} tokens`);
+          if (session.reason) titleParts.push(session.reason);
+          sessionLine.title = titleParts.join(" · ");
           card.appendChild(sessionLine);
         }
 
@@ -2480,14 +2546,20 @@
         els.drawerReason.hidden = !reason;
         if (reason) els.drawerReason.replaceChildren(element("strong", "", reason.label), document.createTextNode(reason.text));
         else els.drawerReason.replaceChildren();
-        const kimiSession = kimiSessionInfo(node);
-        els.drawerKimiSession.hidden = !kimiSession;
-        els.drawerKimiSessionValue.textContent = kimiSession ? `${kimiSessionSummary(kimiSession)} · ID ${shortKimiSessionId(kimiSession.id)}` : "";
-        els.drawerKimiSessionValue.title = kimiSession?.id || "";
+        const session = sessionInfo(node);
+        els.drawerKimiSession.hidden = !session;
+        els.drawerSessionLabel.textContent = session ? `${session.provider} 工作线 / 会话` : "工作线 / 会话";
+        els.drawerKimiSessionValue.textContent = session ? `${sessionSummary(session)} · ID ${shortSessionId(session.id)}` : "";
+        els.drawerKimiSessionValue.title = session?.id || "";
+        els.drawerSessionContext.hidden = !session;
+        els.drawerSessionContext.textContent = session
+          ? (session.context === null ? "最近上下文：暂无读数" : `最近上下文：${formatTokensK(session.context)} tokens`)
+          : "";
+        els.drawerSessionContext.title = session && session.context !== null ? `${session.context.toLocaleString("zh-CN")} tokens` : "";
         const transferReason = node.fallback_from ? node.fallback_reason : "";
-        els.drawerKimiSessionReason.hidden = !kimiSession?.reason && !transferReason;
-        els.drawerKimiSessionReason.textContent = transferReason ? `接手原因：${transferReason}` : kimiSession?.reason ? `原因：${kimiSession.reason}` : "";
-        els.drawerKimiSessionReason.title = transferReason || kimiSession?.reason || "";
+        els.drawerKimiSessionReason.hidden = !session?.reason && !transferReason;
+        els.drawerKimiSessionReason.textContent = transferReason ? `接手原因：${transferReason}` : session?.reason ? `原因：${session.reason}` : "";
+        els.drawerKimiSessionReason.title = transferReason || session?.reason || "";
         els.drawerDuration.textContent = formatDuration(node.duration_sec, node);
         els.drawerExitCode.textContent = node.exit_code === null || node.exit_code === undefined ? "—" : String(node.exit_code);
         els.drawerStartedAt.textContent = fullTime(node.started_at);

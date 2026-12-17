@@ -87,6 +87,7 @@ function meshCamera(surface, world, scene, element, button, previous, onFollow) 
     z=Math.max(.12,z);
     x=cx-(b.x+b.width/2)*z;
     if (width*z>w-64) x=Math.min(32,Math.max(w-32-width*z,x));
+    else if (auto) x=cx-width*z/2;
     y=cy-(b.y+b.height/2)*z;
     paint();
   }

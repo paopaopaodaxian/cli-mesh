@@ -191,7 +191,7 @@ class CliMeshE2ETests(unittest.TestCase):
 
             r2 = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
             names = [t["name"] for t in r2["result"]["tools"]]
-            self.assertEqual(set(names), {"create_canvas", "dispatch_cli", "get_canvas_status", "get_node_runs", "recheck_artifacts"})
+            self.assertEqual(set(names), {"create_canvas", "dispatch_batch", "dispatch_cli", "get_canvas_status", "get_node_runs", "recheck_artifacts", "wait_for_tasks"})
 
             r3 = rpc({
                 "jsonrpc": "2.0",

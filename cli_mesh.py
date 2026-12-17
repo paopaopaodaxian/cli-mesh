@@ -84,6 +84,26 @@ def cmd_status(args):
     return 0
 
 
+def cmd_batch(args):
+    from core import batch
+    try:
+        if args.file == "-":
+            payload = json.load(sys.stdin)
+        else:
+            with open(args.file, encoding="utf-8") as source:
+                payload = json.load(source)
+    except OSError as exc:
+        raise ValueError(str(exc)) from exc
+    result = batch.dispatch(payload)
+    _compact(result)
+    return 0 if result["ok"] else 1
+
+
+def cmd_wait(args):
+    _compact(control.wait_for_tasks(vars(args)))
+    return 0
+
+
 def cmd_runs(args):
     _compact(control.runs(vars(args)))
     return 0
@@ -98,6 +118,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         cli=args.cli,
         label=args.label or args.cli,
         prompt=args.prompt,
+        steps=args.step,
         parent_ids=parent_ids,
         cwd=args.cwd,
         layer=args.layer,
@@ -105,6 +126,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         artifacts=artifacts,
         timeout=args.timeout,
         kimi_lane=args.kimi_lane, kimi_fresh=args.kimi_fresh,
+        deepseek_lane=args.deepseek_lane, deepseek_fresh=args.deepseek_fresh,
         idle_timeout=args.idle_timeout,
         background=args.background,
         max_retries=args.max_retries,
@@ -238,18 +260,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_nc.set_defaults(func=cmd_new_canvas)
 
     # run
-    p_run = sub.add_parser("run", help="Run an external CLI adapter and record output")
+    p_run = sub.add_parser(
+        "run",
+        help="Run an external CLI adapter and record output",
+        description="默认连续复用同对话同目录会话；并行任务分流用 --background（或显式不同工作线），"
+        "单上游依赖用 --parent 续接。",
+    )
     p_run.add_argument("--session-id", required=True)
     p_run.add_argument("--canvas-id", help="Codex/AGY default: main")
     p_run.add_argument("--cli", default="auto", help="auto (default): DeepSeek then Kimi, or pin deepseek/kimi/codex/shell")
     p_run.add_argument("--label", default="", help="Display label for the node")
     p_run.add_argument("--prompt", required=True, help="Prompt or shell command")
+    p_run.add_argument("--step", action="append", help="Repeat for steps within one model task")
     p_run.add_argument("--parent", action="append", default=[], help="Parent node ID(s), comma-separated")
     p_run.add_argument("--artifacts", action="append", default=[], help="Artifact path(s), comma-separated")
     p_run.add_argument("--timeout", type=int, default=None, help="Total runtime timeout in seconds (default 1200)")
     group = p_run.add_mutually_exclusive_group()
     group.add_argument("--kimi-lane", help="Named Kimi session for sequential jobs")
     group.add_argument("--kimi-fresh", action="store_true", help="Do not read or update any shared Kimi session")
+    group.add_argument("--deepseek-lane", help="Preferred DeepSeek lane (busy lanes branch immediately)")
+    group.add_argument("--deepseek-fresh", action="store_true", help="Do not read or update any shared DeepSeek session")
     p_run.add_argument("--idle-timeout", type=int, default=None, help="Idle no-output timeout in seconds (default 180; 0 disables)")
     p_run.add_argument("--background", action="store_true", help="Run asynchronously and return after the node is accepted")
     p_run.add_argument("--max-retries", type=int, choices=range(3), default=0, help="Maximum retries after failure (0-2, default 0)")
@@ -271,6 +301,18 @@ def build_parser() -> argparse.ArgumentParser:
     status.add_argument("--since")
     status.add_argument("--view", choices=(*control.VIEWS, "usage"), default="compact")
     status.set_defaults(func=cmd_status)
+
+    batch = sub.add_parser("batch", help="Submit a background task graph")
+    batch.add_argument("--file", required=True, help="Batch JSON file, or - for stdin")
+    batch.set_defaults(func=cmd_batch)
+
+    wait = sub.add_parser("wait", help="Wait once for the batch or an actionable interruption")
+    wait.add_argument("--session-id", required=True)
+    wait.add_argument("--canvas-id", required=True)
+    wait.add_argument("--node-id", dest="node_ids", action="append", required=True)
+    wait.add_argument("--timeout-seconds", type=int, default=540)
+    wait.add_argument("--receipt", choices=control.brief.RECEIPTS, default="delta")
+    wait.set_defaults(func=cmd_wait)
 
     runs = sub.add_parser("runs", help="List attempts or request logs for one run")
     for key in ("session", "canvas", "node"):

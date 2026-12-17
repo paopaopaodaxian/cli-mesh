@@ -40,8 +40,8 @@ function sessionBoard(detail) {
   }
   groups.sort((a,b)=>a.start-b.start || a.key.localeCompare(b.key));
   groups.forEach((g,i)=>g.title="第 "+String(i+1).padStart(2,"0")+" 组");
-  groups.sort((a,b)=>Number(!!b.live)-Number(!!a.live) || b.start-a.start || b.key.localeCompare(a.key));
-  return {groups, count, entries, dependencies, total:groups.reduce((n,g)=>n+g.tasks.length,0),
+  const defaultGroup=[...groups].reverse().find(g=>g.live) || groups.at(-1) || null;
+  return {groups, defaultGroup, count, entries, dependencies, total:groups.reduce((n,g)=>n+g.tasks.length,0),
     done:groups.reduce((n,g)=>n+g.done,0)};
 }
 
@@ -68,7 +68,7 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
   function expanded(g) {
     const choice = prefs.get(g.key);
     if (choice && choice.live === Boolean(g.live)) return choice.open;
-    return Boolean(g.live) || g === board.groups[0];
+    return Boolean(g.live) || g === board.defaultGroup;
   }
 
   function setOpen(g, open) {
@@ -105,7 +105,7 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
     }
     if(groups.length) toolbar.append(button("board-action push","展开全部",()=>toggleAll(true)),
       button("board-action","折叠全部",()=>toggleAll(false)));
-    toolbar.append(button("board-action","查看原图",()=>showSource(groups[0]?.source.canvas_id)));
+    toolbar.append(button("board-action","查看原图",()=>showSource(board.defaultGroup?.source.canvas_id)));
   }
 
   function toggleAll(open) {
@@ -256,10 +256,10 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
         save();
         render();
       } else if (current?.b) camera.track(current.b,current.g.box);
-      else camera.focus(board.groups[0]?.box || scene.owner,true);
+      else camera.focus(board.defaultGroup?.box || scene.owner,true);
     }
     camera=meshCamera(surface,world,scene,element,button,previous,resume);
-    const first=board.groups[0]?.box || scene.owner;
+    const first=board.defaultGroup?.box || scene.owner;
     camera.start(first.x<320?first:scene.owner);
     if(selected) camera.focus(selected);
     else if(camera.state().follow && current?.b) camera.track(current.b,current.g.box);

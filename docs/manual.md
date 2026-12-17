@@ -1,6 +1,6 @@
 # CLI Mesh 使用手册
 
-[返回项目首页](../README.md) · [运行免模型示例](../examples/demo.py)
+[返回项目首页](../README.md) · [初次使用先读《多 CLI 协作配置偏好》](多CLI协作配置偏好.md) · [运行免模型示例](../examples/demo.py)
 
 ## 会话画布与任务分组
 
@@ -8,19 +8,20 @@
 
 - 默认展开运行中、排队中和待确认的组。没有活动任务时展开最近一组，其他组折叠。点组头单独切换，也可展开或折叠全部。手动选择保存在当前浏览器，活动状态改变时重新按默认规则显示。
 - 原图之间分开归组。每张原图按创建时间排序，间隔达到 10 分钟或累计 8 项时另起一组。相邻派发间隔不足 1 分钟且上游相同的任务最多延至 12 项。同列节点之间没有直接依赖，实际执行时间以节点记录为准。
-- 按开始时间为组编号。组头展示时间、参与方、进度和状态，悬停在编号上预览任务。分组只用于浏览，可能和实际业务阶段不同。组内和跨组依赖均用实线，折叠后连到组。点「原图」看完整关系，点「返回会话画布」回到分组。
+- 按开始时间为组编号，从左到右排列。同列的折叠组从上到下排列。运行状态不改变组的先后顺序。组头展示时间、参与方、进度和状态，悬停在编号上预览任务。分组只用于浏览，可能和实际业务阶段不同。组内和跨组依赖均用实线，折叠后连到组。点「原图」看完整关系，点「返回会话画布」回到分组。
 - 拖动画布空白处平移，滚轮或加减按钮缩放。点击百分比恢复 100%，点「全览」查看全图，点「主控」回到派发起点。点或拖动右下角缩略图快速跳转。画布聚焦后可用方向键移动，按 0 全览。
 - 「跟随执行」默认定位最新开始运行的任务。手动平移、缩放、展开折叠或查看节点会暂停跟随，再点「跟随执行」可恢复。点「定位异常」自动展开对应组并打开异常节点，关闭详情后再次点击可查看下一项。
 - 主控进度只计执行任务，节点总数也包括原图中的真实主控。历史记录、日志、异常、审批、重跑和 Token 统计仍按原来的会话、画布和节点 ID 定位。手动创建的独立画布与原生子代理的同步记录均保留。
 
 ## 默认派发与接手
 
-命令行省略 `--cli` 或 MCP 省略 `cli` 时使用 `auto`。普通任务先交给 DeepSeek。仅完整匹配 `git status --short` 或 `git diff --stat` 时直接调用 Shell。需要固定执行方时明确传 `deepseek`、`kimi` 或其他适配器名。Kimi 会话选项只用于明确指定 Kimi 的任务。
+命令行省略 `--cli` 或 MCP 省略 `cli` 时使用 `auto`。普通任务先交给 DeepSeek。仅完整匹配 `git status --short` 或 `git diff --stat` 时直接调用 Shell。需要固定执行方时明确传 `deepseek`、`kimi` 或其他适配器名。DeepSeek 与 Kimi 的会话选项分别只用于对应执行方的任务。
 
-- DeepSeek 使用本机配置的 `dsh headless --json`。每次启动独立会话，模型、服务地址和凭据留在 DSH 配置里。支持逐步用量统计，未能核实完整用量时显示估算。运行时只记录工具名称和最终回答，不保存工具原始参数或思考事件。
-- DeepSeek 执行报错、超时、没有有效最终结果、明确返回 `CLI_MESH_UNFINISHED` 前缀、声明的产物未通过检查或验收命令失败时，Kimi 在同一节点独立接手一次。默认不额外重试。显式设置的 `max_retries` 先用于 DeepSeek，超时直接转交。两次执行分别保留历史、日志和用量。手动重跑自动任务仍从 DeepSeek 开始。
+- DeepSeek 和普通 `auto` 任务使用本机配置的 `dsh headless --json`。在支持默认模板的共享工作区、同主控同对话同目录下通过原生 `--session-id` 默认续接，详见 [DeepSeek 会话续接](#deepseek-会话续接)。模型、服务地址和凭据留在 DSH 配置里。支持逐步用量统计，未能核实完整用量时显示估算。运行时只记录工具名称和最终回答，不保存工具原始参数或思考事件。
+- DeepSeek 执行报错、超时、没有有效最终结果、明确返回 `CLI_MESH_UNFINISHED` 前缀、执行方自测失败、声明的产物未通过检查或验收命令失败时，Kimi 在同一节点独立接手一次。默认不额外重试。显式设置的 `max_retries` 先用于 DeepSeek，超时直接转交。两次执行分别保留历史、日志和用量；Kimi 接手独立执行，不续接 DeepSeek 会话。手动重跑自动任务仍从 DeepSeek 开始，且不续接原 DeepSeek 工作线。
 - 共享目录会保留第一轮的改动，Kimi 可补齐剩余文件。隔离模式从原基线重新创建副本。等待审核、依赖阻塞、工作区准备失败不会触发换模型。Kimi 仍未通过时由主控处理。已发起外部操作的任务请固定执行方并由主控核对结果，避免重复执行。
-- 声明 `artifacts` 和 `verify_cmd` 可让系统核实交付。模型回复成功但内容不符合业务要求时，主控仍需独立验收，必要时指定 `cli=kimi` 带上差异补做。
+- DeepSeek 和接手的 Kimi 在本任务权限内先自测、修复并复测。原生 DeepSeek 在最终答复末尾附 `CLI_MESH_REPORT <单行 JSON>`，不必写工作区外的文件。Kimi 等使用 `$CLI_MESH_RESULT`。报告含 `summary`、`open_risks` 和 `self_test`，其中 `status` 为 `passed`、`failed` 或 `skipped`，`detail` 说明检查结果或未测原因。
+- 声明 `artifacts` 和 `verify_cmd` 可让系统核实交付。Mesh 仍独立按产物和验收命令核验，不执行模型报告或回复中的命令；报告文本仅作数据，自报成功不能替代独立核验，也不能覆盖 `verification`。模型回复成功但内容不符合业务要求时，主控仍需独立验收，必要时指定 `cli=kimi` 带上差异补做。
 
 ### 为什么 AGY 仍显示 Gemini，节点又显示 Kimi？
 
@@ -36,7 +37,7 @@ AGY 底部的模型负责当前对话。CLI Mesh 只选择派发任务的执行�
 
 ### 只有一个执行端怎么办？
 
-只装 Kimi 就固定 `cli=kimi`。使用 `auto` 仍会先尝试启动 `dsh`，找不到命令会留下退出码 127 的记录，再转给 Kimi。只装 DeepSeek 就固定 `cli=deepseek`，失败时交回主控处理。固定执行方也适用于限制数据流向的任务。自动转交会把原任务和失败原因交给 Kimi，可能产生第二次模型费用，不会继承 DeepSeek 的完整对话。
+只装 Kimi 就固定 `cli=kimi`。使用 `auto` 仍会先尝试启动 `dsh`，找不到命令会留下退出码 127 的记录，再转给 Kimi。只装 DeepSeek 就固定 `cli=deepseek`，失败时交回主控处理。固定执行方也适用于限制数据流向的任务。自动转交会把原任务和失败原因交给 Kimi，可能产生第二次模型费用，不会继承 DeepSeek 的完整对话或工作线。
 
 ## 主控与任务派发
 
@@ -62,15 +63,144 @@ Codex 子代理收到派发回执时显示「已派发」，进度消息对应�
 
 ## 上下文与交接
 
-0.6 在会话顶部增加上下文估算。点开可看最近五次可用读数、剩余空间和各条 Kimi 工作线。「Token 用量」仍统计整段消耗。窗口占用、累计消耗和账户额度各自独立。
+0.6 在会话顶部增加上下文估算。0.10 起顶部同时显示 DeepSeek、Kimi 可核实的工作线；点开可看最近五次可用读数、剩余空间和各条工作线。「Token 用量」按模型、会话和任务统计整段消耗，按会话汇总包含每轮增量，缓存读取已含在输入中。窗口占用、累计消耗和账户额度各自独立，勿把累计用量与上下文估算混淆。
 
 - **Codex** 从本地记录读取最近一次输入与输出，缓存已计入输入。上限采用同一记录里的 `model_context_window`。
 - **AGY** 使用最近一次模型响应的普通输入、缓存读取和输出之和。点击「设置 AGY 上限」，按客户端 Context Window 分母填写 K 值，例如 512K 填 512。可修改或清除。只作用于本对话的对应模型，切换模型后不会套用。无需填写额度或登录信息。
 - **估算方式** 按最近单次调用估算，压缩、工具调用和客户端计算口径会造成差异，以客户端为准。低于 50% 可继续，50% 起提醒留意，70% 起建议准备交接，85% 起建议完成阶段后换对话。缺少上限时不显示百分比。主控不会自动换对话。
-- **Kimi** 显示可关联的复用工作线和当前轮次，达到轮次或上下文阈值时提示下次换新。默认阈值为 8 轮或 48,000 Token，独立任务和旧版缺失记录不参与估算。
+- **DeepSeek** 显示可核实的工作线、轮次、复用次数、最近上下文估算和该原生会话累计实报 Token；达到轮次或上下文阈值时提示下次换新。上下文估算取最近一步实报占用，累计实报是该原生会话截至目前的累计用量。
+- **Kimi** 显示可关联的复用工作线、轮次和最近上下文，达到轮次或上下文阈值时提示下次换新。默认阈值为 8 轮或 48,000 Token，独立任务和旧版缺失记录不参与估算；原有参数和行为保持兼容。
 - **画布** 按时间与任务数量自动分组。直接依赖可跨组，但须在同一原图。画布数量和节点数都不决定是否换主会话。
 
 点「生成交接摘要」会在本机整理这条对话全部画布的任务记录。可以修改草稿、复制或下载 Markdown。关闭时放弃草稿修改。生成过程不调用模型，不读取主控聊天正文，不会自动发送。请补充没有记录在节点里的决定，核对任务名称、文件和风险后再分享。
+
+## DeepSeek 会话续接
+
+0.10 为普通 `auto` 和固定 `deepseek` 任务增加原生会话续接，Kimi 继续使用原有工作线规则。
+
+- **默认续接** 使用本机 `dsh headless --json` 默认模板，在同一主控（Codex 或 AGY）、同一对话、同一工作目录且为共享工作区时，默认通过原生 `--session-id` 续接。更换画布仍可续接；每次派发仍生成独立节点、日志和用量。
+- **并行分线** 无依赖且不写同一文件时，先用 `--background` 或 `background=true` 同轮派发。即使指定了 `--deepseek-lane NAME` 或 `deepseek_lane`，工作线忙时也会先找其他空闲会话，仍不够再新开。只有真实依赖才传 `--parent` 或 `parent_ids`。优先续接直接上游，其次复用同目录的空闲自动工作线。多上游任务也会复用，并能读取所有上游的交付摘要。
+- **独立执行** `--deepseek-fresh` / `deepseek_fresh` 不读取也不更新共享会话，且与工作线参数互斥。重试、重跑、人工审核、隔离工作区和 Kimi 接手均为独立执行。
+- **换新阈值** 默认达到 8 轮或最近一步上下文估算达到 128,000 Token 后，下一轮换新会话。可用 `CLI_MESH_DEEPSEEK_MAX_TURNS` 和 `CLI_MESH_DEEPSEEK_MAX_TOKENS` 调整；Kimi 兼容原有阈值和 `CLI_MESH_KIMI_MAX_*` 设置。
+- **核实与旧数据** 只续接能够核实的原生会话：会话 ID、工作目录、本地记录和用量需一致且完整；无法核实时不续接。旧节点缺少会话记录时不补猜，已有历史记录仍按原样保留。
+- **展示与统计** 顶部显示主控上下文及 DeepSeek、Kimi 工作线；节点显示本轮模式、工作线、轮次、会话 ID、原因和本轮用量；「Token 用量」的「按会话汇总」按原生会话分组，包含每轮增量，并单列输入（含缓存）、输出和缓存读取。缓存读取已含在输入中，不要重复相加；这些累计用量不要与上下文估算混淆。
+
+短示例：
+
+```bash
+python3 cli_mesh.py run --session-id demo --canvas-id main --cwd "$PWD" --deepseek-lane review --label "续接评审" --prompt "继续核对规则"
+python3 cli_mesh.py run --session-id demo --canvas-id main --cwd "$PWD" --deepseek-fresh --label "独立复核" --prompt "独立核对规则"
+```
+
+## 批量派发与精简回执
+
+一次派发同画布的全部任务。MCP 使用 `dispatch_batch`，命令行使用 `python3 cli_mesh.py batch --file FILE`，`--file -` 表示从标准输入读取 JSON。
+
+- 顶层必填 `session_id`、`canvas_id`、`tasks`。可选公共 `cwd`、`cli`（默认 `auto`）和 `shared_context`。`shared_context` 只交给模型，Shell 任务不会把它拼进命令。
+- `tasks` 每项必填 `node_id`、`label`、`prompt`，可覆盖公共目录和执行端。可选 `steps` 为非空字符串列表，仅用于非 Shell 任务，所有步骤在同一次模型执行中完成。命令行 `run` 用重复的 `--step` 传入。批量任务一律后台执行，任务项不要传 `background`、`view`、`session_id`、`canvas_id`。
+- 提交前预检环路和冲突。`parent_ids` 可以引用同一画布或同批稍后列出的上游，不要求按拓扑顺序排列。同批不得重复 ID。跨次提交同 ID 同参数时返回原记录。修改了参数须换新 ID，否则预检拒绝整批。
+- 返回 `ok`、`node_ids`、`submitted`、`reused`、`errors`。启动时发生部分失败会返回 `ok=false` 和出错项，命令行同时返回非零退出码。检查错误，只等待已受理的 `node_ids`。
+
+`wait_for_tasks` 默认返回 `receipt=delta`，按节点显示执行方自报的 `changes` 字符串和 `requirement_ids` 列表（缺项不猜），以及文件、验证和风险。命令行对应 `wait --receipt delta`。`receipt=compact` 和 `receipt=full` 继续兼容。一次批量派发后仍只等待一次，不要轮询。
+
+以下示例使用 Shell 在临时目录运行。`accept` 先列出并引用后定义的上游 `a`、`b`。示例还会检查批量返回结果。
+
+```bash
+set -e
+ROOT="$PWD"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cli-mesh-batch.XXXXXX")"
+export CLI_MESH_HOME="$(mktemp -d "${TMPDIR:-/tmp}/cli-mesh-data.XXXXXX")"
+python3 cli_mesh.py new-canvas --session-id demo_batch --canvas-id main --initiator shell
+cd "$WORK_DIR"
+python3 "$ROOT/cli_mesh.py" batch --file - <<'JSON' > batch.out
+{
+  "session_id": "demo_batch",
+  "canvas_id": "main",
+  "cli": "shell",
+  "shared_context": "共享说明仅给模型，Shell 不拼接。",
+  "tasks": [
+    {
+      "node_id": "accept",
+      "label": "汇总验收",
+      "prompt": "cat a.txt b.txt > result.txt",
+      "parent_ids": ["a", "b"],
+      "artifacts": ["result.txt"],
+      "verify_cmd": "test \"$(cat result.txt)\" = \"$(printf 'alpha\\nbeta')\""
+    },
+    {
+      "node_id": "a",
+      "label": "生成 A",
+      "prompt": "printf 'alpha\\n' > a.txt",
+      "artifacts": ["a.txt"]
+    },
+    {
+      "node_id": "b",
+      "label": "生成 B",
+      "prompt": "printf 'beta\\n' > b.txt",
+      "artifacts": ["b.txt"]
+    }
+  ]
+}
+JSON
+python3 - <<'PY'
+import json
+
+data = json.load(open("batch.out", encoding="utf-8"))
+assert data["ok"] is True
+assert len(data["submitted"]) == 3 and data["reused"] == [] and data["errors"] == []
+assert set(data["node_ids"]) == {"a", "b", "accept"}
+print("batch JSON ok:", data["node_ids"])
+PY
+python3 "$ROOT/cli_mesh.py" wait --session-id demo_batch --canvas-id main \
+  --node-id a --node-id b --node-id accept --receipt delta
+```
+
+## 按目标并行派发和验收
+
+0.12.0 支持独立目标并行，也支持把同一目标的定位、修改、自测写成可选 `steps`（非空字符串列表）。步骤仅用于非 Shell 任务，在同一次模型执行内完成，不逐步启动进程或另建节点。CLI `run` 用重复的 `--step` 指定。MCP 工具数保持七个。
+
+- **Shell 预览** 显式指定 `cli=shell` 且执行单条简单 `rg`、`grep`、`git grep` 或 `ls` 命令时，节点自动附带 `shell_preview` 字段，含 `lines`、`line_count` 和 `truncated`，最多保留 6 行、每行最多 160 字。搜索无输出且退出码为 1 时，仍保留失败并标记 `no_match`。预览会隐藏常见敏感字段和超长行，原始日志仍按原策略存储，避免查询敏感内容。
+- **delta 回执** `wait_for_tasks` 默认 `receipt=delta`，命令行对应 `wait --receipt delta`。按节点显示执行方自报的 `changes` 字符串和 `requirement_ids` 列表（缺项不猜），以及文件、验证和风险。`receipt=compact` 与 `receipt=full` 继续兼容。
+
+下面的批次将两个模型目标和一个只读查询并行派发。请先指定目标项目工作目录，并替换为当前画布的两个 ID。
+
+```json
+{
+  "session_id": "demo_012",
+  "cwd": "/absolute/path/to/cli-mesh",
+  "canvas_id": "main",
+  "shared_context": "只修改指定文件，并在交付前完成自测。",
+  "tasks": [
+    {
+      "node_id": "docs_audit",
+      "label": "核对文档说明",
+      "prompt": "核对 docs/manual.md 的 0.12.0 说明，定位后修改并自测示例格式。",
+      "steps": ["定位需修改段落", "修改 docs/manual.md", "检查示例格式"],
+      "artifacts": ["docs/manual.md"],
+      "verify_cmd": "grep -q shell_preview docs/manual.md"
+    },
+    {
+      "node_id": "tests_audit",
+      "label": "核对测试说明",
+      "prompt": "只读核对 tests 目录的入口说明，列出需要核对的测试项。"
+    },
+    {
+      "node_id": "list_docs",
+      "label": "列出文档文件",
+      "cli": "shell",
+      "prompt": "ls -1 docs"
+    }
+  ]
+}
+```
+
+也可以在命令行向一个目标传入多个步骤。
+
+```bash
+python3 cli_mesh.py run --session-id demo --canvas-id main \
+  --label "核对文档说明" --prompt "核对 docs/manual.md 并修正示例格式。" \
+  --step "定位需修改段落" --step "修改文档" --step "检查示例格式"
+```
 
 ## 0.5 · Kimi 接着上次的任务做
 
@@ -110,7 +240,7 @@ Codex 和 Antigravity（AGY）可以分别担任主控，负责拆分、决策�
 
 原有对话和画布可直接打开。观测台刷新后，点开任务卡片可查看各轮日志。已建立的 MCP 连接需要重新连接才能发现新增参数和历史工具。旧版仍在运行的任务应先结束，再用新版接手。
 
-同步调用仍为默认值。批量派发时设置 `background=true`，保存返回的 `node_id`，由 `get_canvas_status` 查询最终结果。只把本轮必须新建或改变内容的文件写入 `artifacts`。只读检查可以用 `verify_cmd` 指定验收条件。
+同步调用仍为默认值。批量派发时设置 `background=true`，保存返回的 `node_id`，用一次 `wait_for_tasks`（旧接口为 `get_canvas_status`）获取最终结果。只把本轮必须新建或改变内容的文件写入 `artifacts`。只读检查可以用 `verify_cmd` 指定验收条件。
 
 重试会重新执行原命令，对发送、发布等不可重复的操作请保留默认的零次重试。每轮单独核验并保存日志，验收命令应只读。不要把模型输出直接拼进命令。
 
@@ -206,7 +336,10 @@ python3 cli_mesh.py run \
 | --- | --- |
 | `--kimi-lane NAME` | 固定 Kimi 工作线。同名任务互斥，如需指定顺序请同时声明上游。 |
 | `--kimi-fresh` | 独立执行，不读取或更新已有工作线。与上一参数互斥。 |
+| `--deepseek-lane NAME` | 首选 DeepSeek 工作线。忙时立即另开分支，先后顺序由真实依赖决定。 |
+| `--deepseek-fresh` | 独立执行，不读取或更新 DeepSeek 工作线。与上一参数互斥。 |
 | `--background` | 后台执行，节点被接受后即返回；批量并行任务推荐使用。 |
+| `--step TEXT` | 可选步骤说明，可重复指定。仅用于非 Shell 任务，所有步骤在同一次模型执行中完成。 |
 | `--max-retries 0..2` | 失败后的最大自动重试次数，默认 `0`；最多执行 `1 + max_retries` 次。 |
 | `--verify-cmd CMD` | 主命令及产物核验通过后，在同一工作目录用 `/bin/zsh -c` 执行验收命令。 |
 | `--allow-overlap` | 显式允许与其他运行中节点并行修改同一声明产物；默认禁止。 |
@@ -220,8 +353,8 @@ python3 cli_mesh.py run \
 - `run` 的父节点必须在同一画布中已经存在。全部父节点为 `done` 且未带失败核验、缺失产物或未更新产物时，子节点才可运行。
 - 已提交执行的父节点仍在 `queued` 或 `running` 时，子节点保持 `queued`；任一父节点失败、被阻断或未通过验收时，子节点变为 `blocked`，不会执行主命令。
 - 修复并手动重跑失败的上游后，还需手动重跑被阻断的下游节点来恢复流程；已阻断节点不会自动恢复。
-- `CLI_MESH_MAX_CONCURRENT` 控制同一数据目录内同时执行的任务数，默认 `3`，有效范围 `1`～`32`。等待依赖或并发名额的节点为 `queued`。
-- 该环境变量由实际执行任务的进程读取，后台 worker 继承提交进程的环境。使用同一个 `CLI_MESH_HOME` 的 CLI、MCP 和 HTTP 重跑进程必须设置相同值。
+- 同一数据目录的任务共用并发名额。默认同时执行 `3` 项，可在数据目录的 `max_concurrent` 文件中写入一个 `1`～`32` 的整数。例如在 `~/.cli-mesh/max_concurrent` 中写入 `8`，使用默认数据目录的 Codex 和 AGY 就共用 8 个名额。等待依赖或并发名额的节点显示为 `queued`。
+- 显式设置的 `CLI_MESH_MAX_CONCURRENT` 环境变量优先于文件。后台进程继承提交方的环境。使用同一数据目录的 CLI、MCP 和 HTTP 重跑进程应保持设置一致。
 - 默认按归一化后的产物绝对路径检查同一数据目录内的运行中节点，包括其他对话和画布。冲突会在提交时被拒绝，或在等待后的执行领取阶段将节点标记为 `blocked`；`--allow-overlap` 可显式放行。
 
 ### 产物路径复验
@@ -254,9 +387,22 @@ python3 cli_mesh.py recheck --session-id "$sid" --canvas-id "$cid" --node-id "$n
 
 节点的 `status` 为 `queued`、`running`、`review`、`done`、`failed` 或 `blocked`；`reason` 记录等待、失败或阻断原因。`verification` 还可能是 `pending`（等待或运行中）、`not_requested`（未请求核验）或 `skipped`（主命令失败、超时、阻断或调度异常）。`artifact_check` 中的 `checked`、`verified`、`missing`、`unchanged` 给出产物核验明细。完整定义见 [CONTRACT.md](../CONTRACT.md)。
 
+### 批次等待与验收摘要
+
+DeepSeek 和 Kimi 先在任务范围内自测并修正，再按上述格式交付报告；自报失败会触发常规重试或接手，缺少报告或报告格式错误分别记为 `missing` / `invalid`，不会视为通过。Mesh 另行按 `artifacts` 和 `verify_cmd` 核验，不执行报告里的命令，观测台将「执行方自测」与「Mesh 独立核验」分开显示。
+
+AGY 和 Codex 用 `dispatch_batch` 同轮派发独立目标，全部派完后只调用一次 `wait_for_tasks`，不要安排定时器或轮询查询。返回 `event`、`acceptance` 汇总和按节点回执 `nodes`：
+
+- `acceptance` 按本批当前轮次汇总状态、`self_test`、独立 `verification`、产物数量、验收命令结果和 `focus`（异常、未测、未配置独立验收及遗留风险）；默认 `receipt=delta` 的 `nodes` 按节点显示执行方自报的 `changes`、`requirement_ids`、文件、验证和风险，缺少的检查不计入通过。
+- 全部执行完成为 `completed`（`next=final_review`），由主控做最终验收；普通失败或阻塞等其余任务收尾后合并返回一次 `attention`（`next=resolve_issues`），不要逐个任务重复等待。
+- 人工确认（`review`，含阻塞排队任务的上游）可提前返回 `attention`；超时提前返回 `timeout`（`next=resume_wait`），不取消任务、不占执行名额，也不读取日志。取消或断开等待不会取消派发，重连后可用原节点 ID 再次等待。
+- 跨文件测试要把独立的集成测试节点及其 `parent_ids` 在同一批派好，依赖未满足时保持 `queued`，不占执行名额；不要另起任务轮询等待上游文件，也不要为等文件占执行名额。
+
+命令行等价调用：`python3 cli_mesh.py wait --session-id S --canvas-id C --node-id A --node-id B --timeout-seconds 7200`。默认 `--receipt delta`，也可传 `compact` 或 `full`。
+
 ### 可复制的并行后验收示例
 
-以下示例只使用 Shell，并把数据和工作文件放在两个新建的临时目录中。两个父任务互相等待对方的启动标记，以模拟并行；子任务等待两者完成后合并产物并执行验收：
+以下示例只使用 Shell，并把数据和工作文件放在两个新建的临时目录中。两个父任务并行生成文件，子任务在两者结束后合并产物并执行验收。主控只需等待一次。
 
 ```bash
 set -e
@@ -271,13 +417,13 @@ python3 cli_mesh.py new-canvas \
 python3 cli_mesh.py run \
   --session-id demo_020 --canvas-id main --cli shell \
   --node-id parent_a --label "并行父任务 A" --cwd "$WORK_DIR" \
-  --prompt ': > a.started; for i in {1..100}; do [ -f b.started ] && break; sleep 0.05; done; [ -f b.started ] || exit 1; printf "alpha\n" > a.txt' \
+  --prompt 'printf "alpha\n" > a.txt' \
   --artifacts a.txt --background --timeout 30
 
 python3 cli_mesh.py run \
   --session-id demo_020 --canvas-id main --cli shell \
   --node-id parent_b --label "并行父任务 B" --cwd "$WORK_DIR" \
-  --prompt ': > b.started; for i in {1..100}; do [ -f a.started ] && break; sleep 0.05; done; [ -f a.started ] || exit 1; printf "beta\n" > b.txt' \
+  --prompt 'printf "beta\n" > b.txt' \
   --artifacts b.txt --background --timeout 30
 
 python3 cli_mesh.py run \
@@ -286,7 +432,10 @@ python3 cli_mesh.py run \
   --parent parent_a,parent_b \
   --prompt 'cat a.txt b.txt > result.txt' \
   --artifacts result.txt \
-  --verify-cmd 'test "$(cat result.txt)" = "$(printf "alpha\nbeta")"'
+  --verify-cmd 'test "$(cat result.txt)" = "$(printf "alpha\nbeta")"' --background
+
+python3 cli_mesh.py wait --session-id demo_020 --canvas-id main \
+  --node-id parent_a --node-id parent_b --node-id accept --timeout-seconds 60
 
 python3 - <<'PY'
 import json
@@ -366,7 +515,7 @@ python3 cli_mesh.py run \
 
 ## MCP Server 接入
 
-CLI Mesh 0.9.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+CLI Mesh 0.12.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
 
 只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
 
@@ -378,9 +527,31 @@ CLI Mesh 0.9.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python
 [mcp_servers.cli-mesh]
 command = "python3"
 args = ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
+tool_timeout_sec = 7500
 ```
 
-### Antigravity 和其他 JSON 客户端
+### Antigravity
+
+在 MCP 设置中打开原始配置，将下面的配置合并到 `~/.gemini/config/mcp_config.json`，保留其他服务。`timeoutSeconds` 和 `tools.wait_for_tasks.background` 仅用于 Antigravity。
+
+```json
+{
+  "mcpServers": {
+    "cli-mesh": {
+      "command": "python3",
+      "args": ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"],
+      "timeoutSeconds": 7500,
+      "tools": {
+        "wait_for_tasks": {
+          "background": "always"
+        }
+      }
+    }
+  }
+}
+```
+
+### 其他 JSON 客户端
 
 ```json
 {
@@ -395,7 +566,6 @@ args = ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
 
 各客户端的接入位置：
 
-- **Antigravity**：在 MCP 设置中打开原始配置，将上述 `mcpServers` 项合并到 `~/.gemini/config/mcp_config.json`。
 - **Cursor**：将上述配置写入全局 `~/.cursor/mcp.json`，或项目的 `.cursor/mcp.json`。
 - **Claude Code**：可将同一配置写入项目 `.mcp.json`，也可直接执行：
 
@@ -403,13 +573,17 @@ args = ["/absolute/path/cli-mesh/cli_mesh.py", "mcp"]
   claude mcp add cli-mesh -- python3 /absolute/path/cli-mesh/cli_mesh.py mcp
   ```
 
-如果客户端找不到 Python，将 `command` 改为 `python3` 的绝对路径。重载 MCP 配置后可使用五个工具。
+如果客户端找不到 Python，将 `command` 改为 `python3` 的绝对路径。重载 MCP 配置后可使用七个工具。等待期间需保持客户端连接，断线重连后可用原任务 ID 再次等待。
 
 1. `create_canvas`：建对话和画布，可选创建根节点。
-2. `dispatch_cli`：派发任务。除原有参数外，支持 `background`（默认 `false`）、`max_retries`（整数 `0`～`2`，默认 `0`）、`verify_cmd`，以及 `allow_overlap`（默认 `false`）；并行派发推荐 `background=true`。
-3. `get_canvas_status` 默认只返回精简状态。用 `wait_seconds` 等待，用 `view="result"` 取交接，用 `view="usage"` 查用量。
-4. `get_node_runs`：查询运行历史；必填 `session_id`、`canvas_id`、`node_id`，不传 `run_id` 返回包含当前尝试的降序列表，传入 `run_id` 默认返回最后 20 行，可用 `tail` 限制末尾行数。
-5. `recheck_artifacts` 用于[产物路径复验](#产物路径复验)。
+2. `dispatch_cli`：派发任务。除原有参数外，支持 `background`（默认 `false`）、`max_retries`（整数 `0`～`2`，默认 `0`）、`verify_cmd`，以及 `allow_overlap`（默认 `false`）、`deepseek_lane` / `deepseek_fresh`、`kimi_lane` / `kimi_fresh`（工作线与独立执行互斥）；非 Shell 任务可用 `steps` 非空字符串列表，并行派发推荐 `background=true`。
+3. `dispatch_batch` 一次提交同画布的多个后台任务，参见[批量派发示例](#批量派发与精简回执)。
+4. `get_canvas_status` 默认只返回精简状态。用 `wait_seconds` 短等，用 `view="result"` 取交接，用 `view="usage"` 查用量。
+5. `get_node_runs`：查询运行历史；必填 `session_id`、`canvas_id`、`node_id`，不传 `run_id` 返回包含当前尝试的降序列表，传入 `run_id` 默认返回最后 20 行，可用 `tail` 限制末尾行数。
+6. `recheck_artifacts` 用于[产物路径复验](#产物路径复验)。
+7. `wait_for_tasks`：必填 `session_id`、`canvas_id` 和非空 `node_ids` 列表，可选 `timeout_seconds`（`1`～`7200`，默认 `540`）和 `receipt`（`delta` 默认，按节点显示执行方自报的 `changes` 字符串和 `requirement_ids` 列表，缺项不猜，并附文件、验证和风险；`compact` 和 `full` 继续兼容，命令行对应 `wait --receipt delta`）。同一批用 `background=true` 或 `dispatch_batch` 全部派发完后只调用一次，返回 `event`、`acceptance` 汇总和按节点回执 `nodes`。整批收尾为 `completed`；普通失败和阻塞等其余任务收尾后合并返回一次 `attention`；人工确认（含上游）可提前返回 `attention`；超时返回 `timeout`，不取消任务、不占执行名额，无需定时查询。`get_canvas_status` 用于主动查进度并保持兼容；事件语义见[批次等待与验收摘要](#批次等待与验收摘要)。
+
+如果当前对话只列出旧版五个工具，可以用 `get_canvas_status` 传同一组 `session_id`、`canvas_id`、`node_ids` 和 `wait_seconds=540`，省略 `since` 与 `view`。大于 60 秒的 MCP 等待会调用同一批次等待函数，返回相同的事件、`acceptance` 汇总和按节点回执 `nodes`；主动查询仍有活动任务时会附可直接调用的 `next_wait`。等待时长应短于当前客户端连接的调用上限。
 
 `dispatch_cli` 的依赖、重试、并发、产物内容核验和验收规则与 CLI `run` 相同。
 
