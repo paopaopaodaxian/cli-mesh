@@ -534,6 +534,40 @@
     #recheckPanel button { margin:6px 6px 0 0; }
     #recheckPanel summary { cursor:pointer; }
     #drawerUsage { margin:10px 0; padding:10px 12px; font-size:12px; background:#f4f4ff; border-radius:8px; color:#4840ae; overflow-wrap:anywhere; }
+    #digestButton { font-size:12px; padding:0 11px; min-height:30px; flex-shrink:0; }
+    .session-context { flex-wrap:wrap; gap:8px; }
+    .session-context-main { flex:1 1 175px; }
+    #contextStrip { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; width:100%; padding:8px 0 1px; margin-top:5px; text-align:left; background:none; border:0; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    #contextStrip:hover .ctx-link { text-decoration:underline; }
+    .ctx-link { color:var(--accent-dark); font-weight:600; }
+    .ctx-part { display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .ctx-part b { color:var(--ink); font-weight:600; }
+    .ctx-track { display:block; width:92px; height:6px; border-radius:6px; background:#e8edf4; overflow:hidden; }
+    .ctx-fill { display:block; height:100%; border-radius:inherit; background:currentColor; }
+    .ctx-track, .ctx-note { color:var(--muted); }
+    [data-level="0"] { color:#07805c; }
+    [data-level="1"] { color:#4366ac; }
+    [data-level="2"] { color:#aa6000; }
+    [data-level="3"] { color:#c33549; }
+    .ctx-note { font-weight:600; }
+    #contextDialog, #digestDialog { width:min(580px,calc(100vw - 32px)); }
+    .context-content { padding:0 22px 18px; font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
+    .context-content section { padding:16px 0; border-bottom:1px solid var(--line); }
+    .context-content h3 { margin:0 0 8px; font-size:14px; }
+    .context-content p { margin:6px 0 0; color:var(--muted); font-size:12px; }
+    .context-content .ctx-track { width:100%; margin:8px 0 12px; height:9px; }
+    .ctx-values { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .ctx-values strong { font-size:20px; font-variant-numeric:tabular-nums; }
+    .context-content .button { min-height:30px; padding:0 12px; font-size:12px; }
+    .context-content form { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+    #contextLimit { width:96px; padding:5px 8px; border:1px solid var(--line-strong); border-radius:7px; }
+    #digestText { display:block; width:100%; height:min(46vh,480px); resize:vertical; border:1px solid var(--line-strong); border-radius:9px; padding:14px; color:var(--ink); font:13px/1.65 var(--font); }
+    .ctx-lane { padding:6px 0; }
+    .ctx-lane + .ctx-lane { border-top:1px dashed var(--line); }
+    .context-content section:last-child { border:0; padding-bottom:0; }
+    .canvas-summary { flex-wrap:wrap; padding-block:7px; }
+    .canvas-summary .phase-tip { color:var(--accent-dark); margin-left:auto; }
+    @media(max-width:900px) { .session-context .live-label { display:none; } #contextStrip { font-size:11px; } }
   </style>
 </head>
 <body>
@@ -570,7 +604,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.5.1</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.0</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -623,8 +657,10 @@
             </div>
             <div id="canvasSessionSubtitle" class="canvas-session-subtitle">从左侧选择一个对话查看执行拓扑</div>
           </div>
+          <button id="digestButton" class="button" type="button" disabled>生成交接摘要</button>
           <button id="usageButton" class="button" type="button" disabled>Token 用量</button>
         </div>
+        <button id="contextStrip" type="button" aria-haspopup="dialog" hidden></button>
         <div class="canvas-tabs-bar">
           <button id="canvasTabsPrev" class="tab-scroll-btn" type="button" title="向左滚动画布" aria-label="向左滚动画布" hidden><svg class="icon" aria-hidden="true"><use href="#icon-chevron-left"></use></svg></button>
           <div id="canvasTabs" class="canvas-tabs" role="tablist" aria-label="画布切换"></div>
@@ -787,6 +823,25 @@
     </header>
     <div id="usageBody" aria-live="polite"></div>
   </dialog>
+  <dialog id="contextDialog" aria-labelledby="contextTitle">
+    <header class="dialog-header">
+      <div class="dialog-heading"><h2 id="contextTitle">上下文与会话复用</h2><p id="contextSession"></p></div>
+      <button type="button" class="icon-button" aria-label="关闭上下文详情" id="closeContext"><svg class="icon"><use href="#icon-close"></use></svg></button>
+    </header>
+    <div class="context-content" id="contextContent"></div>
+  </dialog>
+  <dialog id="digestDialog" aria-labelledby="digestTitle">
+    <header class="dialog-header">
+      <div class="dialog-heading"><h2 id="digestTitle">交接摘要</h2><p id="digestSession"></p></div>
+      <button type="button" class="icon-button" aria-label="关闭交接摘要" id="closeDigest"><svg class="icon"><use href="#icon-close"></use></svg></button>
+    </header>
+    <div class="dialog-body">
+      <textarea id="digestText" aria-label="可编辑的交接摘要" spellcheck="false"></textarea>
+      <div id="digestFeedback" role="status" style="font-size:12px;color:var(--muted);margin-top:10px"></div>
+    </div>
+    <footer class="dialog-footer"><button id="downloadDigest" type="button" class="button">下载 Markdown</button><button id="copyDigest" type="button" class="button primary">复制摘要</button></footer>
+  </dialog>
+  <script src="/context.js"></script>
   <script src="/usage.js"></script>
   <script src="/delivery.js"></script>
   <script src="/recheck.js"></script>
@@ -1506,6 +1561,7 @@
         closeDrawer();
         detailRequestSeq += 1;
         usageButton.disabled = true;
+        monitor.reset();
         els.canvasSessionTitle.textContent = "画布工作区";
         els.renameSessionButton.hidden = true;
         els.canvasSessionSubtitle.textContent = "从左侧选择一个对话查看执行拓扑";
@@ -1524,6 +1580,7 @@
         const changed = state.selectedSessionId !== sessionId;
         state.selectedSessionId = sessionId;
         if (changed) {
+          monitor.reset();
           state.sessionDetail = null;
           state.selectedCanvasId = state.canvasBySession.get(sessionId) || null;
           state.renderedCanvasId = null;
@@ -1599,6 +1656,7 @@
         const session = detail.session || {};
         const canvases = Array.isArray(detail.canvases) ? detail.canvases : [];
         usageButton.disabled = false;
+        monitor.load(session);
         els.canvasSessionTitle.textContent = session.title || session.session_id || "未命名对话";
         els.canvasSessionTitle.title = session.title || session.session_id || "";
         els.renameSessionButton.hidden = false;
@@ -1708,6 +1766,11 @@
           if (index) els.canvasSummary.appendChild(element("span", "summary-separator"));
           els.canvasSummary.appendChild(part);
         });
+        if (nodes.length >= 20) {
+          const tip = element("span", "phase-tip", "下一阶段可另开画布");
+          tip.title = "仅用于整理节点。可保留主会话，跨画布不能直接设置任务依赖。";
+          els.canvasSummary.appendChild(tip);
+        }
       }
 
       function computeLayers(nodes) {
@@ -2577,6 +2640,7 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
+      const monitor = window.initContext({api, copyText});
       const renderRecheck = window.initRecheck({api, toast, refresh:refreshAll});
       const reviews = window.initReviews({api, toast, refresh:refreshAll, show:async item=>{
         await selectSession(item.session_id);

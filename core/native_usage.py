@@ -10,8 +10,13 @@ def count(x):
     return x if type(x) is int and x >= 0 else 0
 
 
-def events(path, needles):
+def events(path, needles, *, tail=None):
     with path.open("rb") as f:
+        if tail and f.seek(0, 2) > tail:
+            f.seek(-tail, 2)
+            f.readline()
+        else:
+            f.seek(0)
         for line in f:
             if not any(k in line for k in needles):
                 continue
@@ -61,7 +66,7 @@ def read(controller, path):
                     total_tokens=total, cached_tokens=cached)
 
 
-def for_session(sid):
+def locate(sid):
     from . import agy_sync, codex_sync
     match = re.fullmatch(r"(codex|agy)_([a-fA-F0-9-]{12})", sid)
     if not match:
@@ -78,6 +83,16 @@ def for_session(sid):
     try:
         files = [p for p in candidates if p.is_file() and p.resolve().is_relative_to(base.resolve())]
         if len(files) == 1:
-            return read(controller, files[0])
+            return controller, files[0]
     except OSError:
         return None
+
+
+def for_session(sid):
+    match = locate(sid)
+    if match:
+        try:
+            return read(*match)
+        except OSError:
+            pass
+    return None

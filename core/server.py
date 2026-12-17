@@ -126,7 +126,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     self._send_html(HTTPStatus.OK, PLACEHOLDER_HTML)
                 return
 
-            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js"):
+            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js", "/context.js"):
                 js = WEB_INDEX_PATH.with_name(path[1:]).read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/javascript; charset=utf-8")
@@ -150,7 +150,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "version": "0.5.1",
+                        "version": "0.6.0",
                         "home": str(store.get_home()),
                         "code_mtime": SERVER_CODE_MTIME,
                     },
@@ -180,6 +180,16 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "sessions"] and parts[3] == "usage":
                 from . import usage
                 self._send_json(HTTPStatus.OK, usage.report(parts[2]))
+                return
+
+            if len(parts) == 4 and parts[:2] == ["api", "sessions"] and parts[3] in ("context", "digest"):
+                if parts[3] == "context":
+                    from . import context
+                    self._send_json(HTTPStatus.OK, context.report(parts[2]))
+                else:
+                    from . import digest
+                    detail = store.get_session_detail(parts[2], include_logs=False)
+                    self._send_json(HTTPStatus.OK, {"text": digest.build(detail)})
                 return
 
             # GET /api/sessions/<session_id>
@@ -241,7 +251,9 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json_body()
 
-            if len(parts) == 6 and parts[:2] == ["api", "nodes"] and parts[5] in ("decision", "recheck"):
+            calibration = len(parts) == 4 and parts[:2] == ["api", "sessions"] and parts[3] == "context"
+            if calibration or (len(parts) == 6 and parts[:2] == ["api", "nodes"]
+                               and parts[5] in ("decision", "recheck")):
                 port = self.server.server_port
                 hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
                 host = self.headers.get("Host")
@@ -250,6 +262,10 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                         or self.headers.get_content_type() != "application/json"
                         or self.headers.get("X-CLI-Mesh-Review") != "1"):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "请从本机观测台确认"})
+                    return
+                if calibration:
+                    from . import context
+                    self._send_json(HTTPStatus.OK, context.calibrate(parts[2], body))
                     return
                 if parts[5] == "recheck":
                     self._send_json(HTTPStatus.OK, recheck.process(*parts[2:5], body))

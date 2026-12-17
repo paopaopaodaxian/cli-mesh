@@ -132,4 +132,5 @@ class Lane:
                     risks=handoff["open_risks"][:2])
         store._atomic_write_json(self.path, dict(
             id=meter.sid, turn=self.info["turn"], context=meter.context,
+            max_turns=_limit("TURNS", 8), max_tokens=_limit("TOKENS", 48000),
             stamp=meter.end, notes=[*self.notes[-2:], note]))

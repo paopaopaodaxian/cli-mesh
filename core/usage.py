@@ -202,5 +202,7 @@ def report(sid, cid=None):
         _recover(run)
     data = rollup.aggregate(detail["session"].get("initiator"), runs)
     if not cid:
+        from . import context
         data["controller_usage"] = native_usage.for_session(sid)
+        data["context"] = context.report(sid, detail)
     return data

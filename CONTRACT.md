@@ -1,8 +1,15 @@
-# CLI Mesh 0.5.1 核心契约（CONTRACT.md）
+# CLI Mesh 0.6.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.5.1 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.6.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
+
+## 0.6.0 上下文与交接
+
+- GET `/api/sessions/<sid>/context` 返回 `controller` 与 `kimi`。前者为空或包含最近单次输入、输出、占用估算、上限、来源、趋势和提示级别，后者列出正在执行或仍有索引的工作线。整段会话的用量查询在 `context` 字段附带同样结构。默认精简查询不增加字段。
+- 估算仅扫描本地会话记录末尾 8 MiB，按文件状态缓存计量结果。上限来源 `native` 为 Codex 本地记录，`reference` 为 AGY 手动设置，未知时上限和提示级别均为空。比例阈值为 50%、70%、85%，对应级别 1、2、3，低于 50% 为 0。
+- POST 同路径携带 `model` 和整数 `limit`（Token 数，清除传 null），沿用 decision 的同源检查和请求头。只允许为当前 AGY 会话的已识别模型设置上限，保存到会话目录的 `context_limit.json`。不修改客户端配置。
+- GET `/api/sessions/<sid>/digest` 返回仅含 `text` 的本地交接草稿。详情见[上下文与交接](docs/manual.md#上下文与交接)。
 
 ## 0.5.1 产物路径复验
 
@@ -327,7 +334,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -595,7 +602,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.5.1`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.6.0`。提供五个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
