@@ -193,7 +193,7 @@
     }
     .session-list { min-height: 0; flex: 1; overflow-y: auto; padding: 0 10px 18px; scrollbar-width: thin; scrollbar-color: #d7dce6 transparent; }
     .session-item { position: relative; margin-bottom: 7px; }
-    .session-select {
+    .session-surface {
       width: 100%;
       min-height: 129px;
       display: block;
@@ -204,8 +204,8 @@
       background: transparent;
       transition: background .16s, border-color .16s, box-shadow .16s;
     }
-    .session-select:hover { background: #fff; border-color: var(--line); }
-    .session-item.active .session-select { background: #fff; border-color: #dcd9fa; box-shadow: 0 3px 14px rgba(64, 58, 130, .065); }
+    .session-surface:hover { background: #fff; border-color: var(--line); }
+    .session-item.active .session-surface { background: #fff; border-color: #dcd9fa; box-shadow: 0 3px 14px rgba(64, 58, 130, .065); }
     .session-item.active::before { content: ""; position: absolute; z-index: 2; left: -1px; top: 18px; bottom: 18px; width: 3px; border-radius: 0 4px 4px 0; background: var(--accent); }
     .session-topline { display: flex; align-items: center; gap: 7px; padding-right: 58px; }
     .initiator-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; color: #5750ba; background: var(--accent-soft); font-family: var(--mono); font-size: 10px; font-weight: 700; }
@@ -494,7 +494,7 @@
       .live-label { display: none; }
       .node-drawer { top: 60px; width: min(410px, 100vw); }
       .drawer-backdrop { inset: 60px 0 0; height: calc(100% - 60px); }
-      .session-select { padding-left: 10px; padding-right: 10px; }
+      .session-surface { padding-left: 10px; padding-right: 10px; }
       .session-stats { gap: 7px; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -568,6 +568,33 @@
     .canvas-summary { flex-wrap:wrap; padding-block:7px; }
     .canvas-summary .phase-tip { color:var(--accent-dark); margin-left:auto; }
     @media(max-width:900px) { .session-context .live-label { display:none; } #contextStrip { font-size:11px; } }
+    .session-select { display:block; width:100%; padding:0; text-align:left; border:0; background:none; }
+    .session-select::after { position:absolute; content:""; inset:0; border-radius:11px; }
+    .session-status-row { flex-wrap:wrap; }
+    .issue-link { position:relative; z-index:1; color:#945507; background:#fff4de; font-weight:600; font-size:11px; border:none; border-radius:12px; min-height:22px; padding:2px 9px; }
+    .issue-link::after { content:" ›"; }
+    .issue-link:hover { text-decoration:underline; }
+    .issue-link.settled,.status-chip.resolved { background:#eef1f7; color:#51607b; }
+    #issueDialog { width:min(610px,calc(100vw - 32px)); }
+    #issueDialog[open] { display:flex; flex-direction:column; }
+    #issueDialog .dialog-header { padding:18px 20px 14px; }
+    #issueDialog .dialog-heading { min-width:0; overflow-wrap:anywhere; }
+    #issueSession { max-height:3em; overflow:auto; }
+    #issueFilters { display:flex; gap:10px; padding:14px 20px 10px; }
+    .issue-filter { font-size:12px; font-weight:600; padding:6px 11px; border:none; background:transparent; color:var(--muted); border-radius:8px; }
+    .issue-filter[aria-pressed=true] { color:var(--accent-dark); background:var(--accent-soft); }
+    #issueBody { overflow:auto; padding:0 20px; min-height:54px; }
+    .issue-card { padding:14px; margin:4px 0 12px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+    .issue-card[data-focused=true] { border-color:var(--accent); }
+    .issue-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--muted); font-size:11px; margin:0; }
+    .issue-card h3 { margin:10px 0 4px; font-size:14px; }
+    .issue-reason { margin:0 0 6px; color:#48566d; font-size:12px; line-height:1.6; }
+    .issue-actions,#issueDrawer { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .issue-actions .button:first-child { margin-right:auto; }
+    .issue-note { width:150px; flex:1; padding:8px; border:1px solid var(--line-strong); border-radius:7px; font-size:12px; }
+    .issue-record { margin:8px 0; font-size:12px; color:var(--green); overflow-wrap:anywhere; }
+    #issueDialog footer { padding:12px 20px; border-top:1px solid var(--line); font-size:12px; line-height:1.6; color:var(--muted); }
+    #issueMessage { color:var(--accent-dark); }
   </style>
 </head>
 <body>
@@ -604,7 +631,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.0</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.6.1</span></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -693,6 +720,7 @@
           <p id="historyNote" class="history-note" hidden>正在查看历史轮次，元数据与日志均来自该轮；仅当前轮可重跑。</p>
         </div>
         <div id="drawerReason" class="drawer-reason" hidden></div>
+        <div id="issueDrawer" hidden></div>
         <div id="recheckPanel" hidden></div>
         <div id="decisionRecord" hidden></div>
         <div id="drawerUsage" hidden></div>
@@ -841,6 +869,17 @@
     </div>
     <footer class="dialog-footer"><button id="downloadDigest" type="button" class="button">下载 Markdown</button><button id="copyDigest" type="button" class="button primary">复制摘要</button></footer>
   </dialog>
+  <dialog id="issueDialog" aria-labelledby="issueTitle">
+    <header class="dialog-header">
+      <div class="dialog-heading"><h2 id="issueTitle">对话异常记录</h2><p id="issueSession"></p></div>
+      <button type="button" class="button small" id="issueReload">刷新</button>
+      <button type="button" class="icon-button" id="issueClose" aria-label="关闭异常记录"><svg class="icon"><use href="#icon-close"></use></svg></button>
+    </header>
+    <nav id="issueFilters" aria-label="处理状态"></nav>
+    <div id="issueBody"></div>
+    <footer><div id="issueMessage" role="status"></div>标记只更新处理状态，保留原执行结果和日志，不会重跑或放行下游任务。</footer>
+  </dialog>
+  <script src="/issues.js"></script>
   <script src="/context.js"></script>
   <script src="/usage.js"></script>
   <script src="/delivery.js"></script>
@@ -852,7 +891,7 @@
 
       const API_ROOT = window.location.protocol === "file:" ? "http://127.0.0.1:3721" : "";
       const CURRENT_RUN = "__current__";
-      const STATUS_LABELS = { review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
+      const STATUS_LABELS = { resolved:"异常已解决", review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
       const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
       const KIMI_SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
       const CLI_COLORS = {
@@ -1411,7 +1450,9 @@
         });
       }
 
+      let selectedStatus;
       function renderSessions() {
+        selectedStatus = null;
         void reviews.load();
         renderInitiatorOptions();
         els.sessionCount.textContent = String(state.sessions.length);
@@ -1441,8 +1482,8 @@
           select.appendChild(element("strong", "session-title", session.title || sid));
 
           const statusRow = element("div", "session-status-row");
-          statusRow.appendChild(statusChip(session.status));
-          select.appendChild(statusRow);
+          issuePanel.row(statusRow, session, sid === state.selectedSessionId ? state.selectedCanvasId : null);
+          if (sid === state.selectedSessionId) selectedStatus = statusRow;
 
           const stats = element("div", "session-stats");
           const doneStat = element("span", "session-stat");
@@ -1452,7 +1493,9 @@
           canvasStat.appendChild(icon("layers"));
           canvasStat.appendChild(element("span", "", `${Number(session.canvas_count) || 0} 画布`));
           stats.append(doneStat, canvasStat);
-          select.appendChild(stats);
+          const surface = element("div", "session-surface");
+          surface.append(select, statusRow, stats);
+          stats.title = "全部画布的执行完成数 / 节点总数，标记解决不增加完成数";
 
           const renameBtn = element("button", "icon-button rename-button");
           renameBtn.type = "button";
@@ -1475,7 +1518,7 @@
             event.stopPropagation();
             void togglePin(sid);
           });
-          item.append(select, renameBtn, pin);
+          item.append(surface, renameBtn, pin);
           fragment.appendChild(item);
         });
         els.sessionList.replaceChildren(fragment);
@@ -1739,6 +1782,8 @@
       }
 
       function renderCanvasSummary() {
+        const session = state.sessions.find(s=>s.session_id === state.selectedSessionId);
+        if (selectedStatus && session) issuePanel.row(selectedStatus, session, state.selectedCanvasId);
         const canvas = currentCanvas();
         els.canvasSummary.replaceChildren();
         if (!canvas) {
@@ -1749,8 +1794,9 @@
         const running = nodes.filter((node) => node.status === "running").length;
         const queued = nodes.filter((node) => node.status === "queued").length;
         const reviewsWaiting = nodes.filter(n => n.status === "review").length;
-        const blocked = nodes.filter((node) => node.status === "blocked").length;
-        const failed = nodes.filter((node) => node.status === "failed").length;
+        const blocked = nodes.filter((node) => node.status === "blocked" && !node.resolution?.resolved).length;
+        const failed = nodes.filter((node) => node.status === "failed" && !node.resolution?.resolved).length;
+        const resolved = nodes.filter(n => ["failed","blocked"].includes(n.status) && n.resolution?.resolved).length;
         const dependencies = nodes.reduce((total, node) => total + (Array.isArray(node.parent_ids) ? node.parent_ids.filter((id) => nodes.some((item) => item.node_id === id)).length : 0), 0);
         const parts = [
           element("strong", "", canvas.name || canvas.canvas_id),
@@ -1762,6 +1808,7 @@
         if (reviewsWaiting) parts.push(element("span", "", `${reviewsWaiting} 个待确认`));
         if (blocked) parts.push(element("span", "", `${blocked} 个阻塞`));
         if (failed) parts.push(element("span", "", `${failed} 个失败`));
+        if (resolved) parts.push(element("span", "", resolved + " 个已标记解决"));
         parts.forEach((part, index) => {
           if (index) els.canvasSummary.appendChild(element("span", "summary-separator"));
           els.canvasSummary.appendChild(part);
@@ -1932,7 +1979,12 @@
         const badge = element("span", "cli-badge");
         badge.appendChild(element("span"));
         setCliBadge(badge, node.cli);
-        top.append(badge, statusChip(status));
+        const chip = statusChip(status);
+        if (node.resolution?.resolved && ["failed","blocked"].includes(status)) {
+          chip.className = "status-chip resolved";
+          chip.textContent += " · 已解决";
+        }
+        top.append(badge, chip);
         card.appendChild(top);
         const title = element("div", "node-title", node.label || node.node_id);
         title.title = node.label || node.node_id;
@@ -2128,6 +2180,7 @@
       }
 
       function renderDrawer(node) {
+        issuePanel.drawer(node, state.selectedRunKey === CURRENT_RUN, state.sessionDetail?.session);
         renderRecheck(node, state.selectedRunKey === CURRENT_RUN);
         reviews.render(node,state.selectedRunKey === CURRENT_RUN);
         const meter = document.getElementById("drawerUsage");
@@ -2606,7 +2659,7 @@
             setSidebarCollapsed(!els.workspace.classList.contains("sidebar-collapsed"));
             return;
           }
-          if (event.key === "Escape" && !els.nodeDrawer.hidden && !els.gcDialog.open && !els.renameDialog.open && !els.shutdownDialog.open) closeDrawer();
+          if (event.key === "Escape" && !document.getElementById("issueDialog").open && !els.nodeDrawer.hidden && !els.gcDialog.open && !els.renameDialog.open && !els.shutdownDialog.open) closeDrawer();
         });
         const toggleSidebarBtn = document.getElementById("toggleSidebarButton");
         const collapseSidebarBtn = document.getElementById("collapseSidebarButton");
@@ -2640,6 +2693,15 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
+      const issuePanel = window.initIssues({api, element, statusChip, fullTime, toast, refresh:refreshAll, show:async item=>{
+        await selectSession(item.session_id);
+        if (state.sessionDetail?.session?.session_id !== item.session_id) throw new Error("对话已变更，请刷新后重试");
+        selectCanvas(item.canvas_id);
+        if (!currentCanvas()?.nodes?.some(n=>n.node_id===item.node_id && n.canvas_id===item.canvas_id))
+          throw new Error("节点已变更，请刷新后重试");
+        selectNode(item.node_id);
+        els.drawerNodeTitle.closest(".drawer-body").scrollTop = 0;
+      }});
       const monitor = window.initContext({api, copyText});
       const renderRecheck = window.initRecheck({api, toast, refresh:refreshAll});
       const reviews = window.initReviews({api, toast, refresh:refreshAll, show:async item=>{

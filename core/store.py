@@ -1006,24 +1006,6 @@ def _read_tail_lines(log_path: Path, count: int = 5) -> List[str]:
         return []
 
 
-def _compute_session_status(
-    total: int, running: int, failed: int, done: int, queued: int, blocked: int = 0, review: int = 0
-) -> str:
-    if review > 0:
-        return "review"
-    if running > 0:
-        return "running"
-    if failed > 0:
-        return "failed"
-    if blocked > 0:
-        return "blocked"
-    if queued > 0:
-        return "queued"
-    if total > 0 and done == total:
-        return "done"
-    return "idle"
-
-
 def list_sessions(
     initiator: Optional[str] = None, sort_by: str = "smart"
 ) -> List[Dict[str, Any]]:
@@ -1041,6 +1023,7 @@ def list_sessions(
         ):
             existing_agy_prefixes.add(entry.name[4:].lower())
 
+    from . import issues
     results: List[Dict[str, Any]] = []
     for entry in root.iterdir():
         if not entry.is_dir():
@@ -1061,7 +1044,7 @@ def list_sessions(
             continue
 
         dirs_to_scan = [entry] + _find_raw_uuid_alias_dirs(entry.name)
-        canvas_count = 0
+        canvases = []
         total_nodes = 0
         done_nodes = 0
         failed_nodes = 0
@@ -1092,17 +1075,18 @@ def list_sessions(
                     cfile = cdir / "canvas.json"
                     if not cdir.is_dir() or not cfile.exists():
                         continue
-                    canvas_count += 1
-                    if scan_dir != entry:
-                        try:
-                            cdata = _read_json(cfile)
-                            cts = str(cdata.get("updated_at") or cdata.get("created_at") or "")
-                            cdt = parse_iso(cts)
-                            if cdt > latest_updated_dt:
-                                latest_updated_dt = cdt
-                                latest_updated_at = cts
-                        except Exception:
-                            pass
+                    try:
+                        cdata = _read_json(cfile)
+                    except (OSError, ValueError):
+                        continue
+                    cdata["canvas_id"] = cdir.name
+                    cdata["nodes"] = []
+                    canvases.append(cdata)
+                    cts = str(cdata.get("updated_at") or cdata.get("created_at") or "")
+                    cdt = parse_iso(cts)
+                    if scan_dir != entry and cdt > latest_updated_dt:
+                        latest_updated_dt = cdt
+                        latest_updated_at = cts
                     nodes_dir = cdir / "nodes"
                     if nodes_dir.exists():
                         for ndir in nodes_dir.iterdir():
@@ -1113,6 +1097,8 @@ def list_sessions(
                                 nmeta = _read_json(mfile)
                             except Exception:
                                 continue
+                            cdata["nodes"].append({"status": nmeta.get("status", "queued"),
+                                                   "resolution": nmeta.get("resolution")})
                             total_nodes += 1
                             st = nmeta.get("status", "queued")
                             if st == "done":
@@ -1131,7 +1117,7 @@ def list_sessions(
         item = dict(sdata)
         item["updated_at"] = latest_updated_at
         item["pinned"] = bool(sdata.get("pinned", False))
-        item["canvas_count"] = canvas_count
+        item["canvas_count"] = len(canvases)
         item["total_nodes"] = total_nodes
         item["done_nodes"] = done_nodes
         item["failed_nodes"] = failed_nodes
@@ -1139,9 +1125,7 @@ def list_sessions(
         item["queued_nodes"] = queued_nodes
         item["blocked_nodes"] = blocked_nodes
         item["review_nodes"] = review_nodes
-        item["status"] = _compute_session_status(
-            total_nodes, running_nodes, failed_nodes, done_nodes, queued_nodes, blocked_nodes, review_nodes
-        )
+        item.update(issues.summarize(canvases))
         results.append(item)
 
     sort_mode = (sort_by or "smart").strip().lower()
@@ -1227,13 +1211,8 @@ def get_session_detail(session_id: str, *, include_logs: bool = True,
             canvases.append(cdata)
 
     sdata["updated_at"] = latest_updated_at
-    canvases.sort(
-        key=lambda c: (
-            c.get("updated_at") or c.get("created_at") or "",
-            c.get("canvas_id") or "",
-        ),
-        reverse=True,
-    )
+    from . import issues
+    canvases.sort(key=issues.order, reverse=True)
     return {"session": sdata, "canvases": canvases}
 
 

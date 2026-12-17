@@ -4,6 +4,8 @@ import posixpath
 import re
 from pathlib import PureWindowsPath
 
+from . import issues
+
 _ABSOLUTE = re.compile(r"(?<![\w.])(?:[A-Za-z]:[\\/][^\s]*|/[^\s]+|\\[^\s]+)")
 _SECTION_CUT = "- …[本区已截断]\n"
 _ITEM_CUT = "…[条目已截断]"
@@ -100,6 +102,10 @@ def build(detail) -> str:
         label = _clean(node.get("label") or _field(node, "label")) or "未命名任务"
         context = f"{canvas_name} / {label}"
         status = node.get("status") or _field(node, "status")
+        if issues.resolved(node):
+            decisions.append(f"{context} · 已标记解决，保留原执行结果" +
+                             ("，" + _clean(node["resolution"]["note"]) if node["resolution"].get("note") else ""))
+            continue
         statuses.add(status)
         verification = node.get("verification") or _field(node, "verification")
         if status == "done":

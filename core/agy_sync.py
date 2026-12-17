@@ -637,6 +637,8 @@ def _upsert_node(
                     "ended_at": ended_at,
                 }
             )
+            if any(new_meta.get(k) != existing.get(k) for k in ("status", "started_at", "ended_at", "label")):
+                new_meta.pop("resolution", None)
             if new_meta != existing:
                 new_meta["updated_at"] = effective_updated
                 store._atomic_write_json(mfile, new_meta)
