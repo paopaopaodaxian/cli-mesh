@@ -214,7 +214,7 @@ python3 "$ROOT/cli_mesh.py" wait --session-id demo_batch --canvas-id main \
 
 ## 按目标并行派发和验收
 
-0.13.0 支持独立目标并行，也支持把同一目标的定位、修改、自测写成可选 `steps`（非空字符串列表）。步骤仅用于非 Shell 任务，在同一次模型执行内完成，不逐步启动进程或另建节点。CLI `run` 用重复的 `--step` 指定。MCP 工具数保持七个。
+0.13.0 支持独立目标并行，也支持把同一目标的定位、修改、自测写成可选 `steps`（非空字符串列表）。步骤仅用于非 Shell 任务，在同一次模型执行内完成，不逐步启动进程或另建节点。CLI `run` 用重复的 `--step` 指定。可用的八个工具见 [MCP Server 接入](#mcp-server-接入)。
 
 - **Shell 预览** 显式指定 `cli=shell` 且执行单条简单 `rg`、`grep`、`git grep` 或 `ls` 命令时，节点自动附带 `shell_preview` 字段，含 `lines`、`line_count` 和 `truncated`，最多保留 6 行、每行最多 160 字。搜索无输出且退出码为 1 时，仍保留失败并标记 `no_match`。预览会隐藏常见敏感字段和超长行，原始日志仍按原策略存储，避免查询敏感内容。
 - **delta 回执** `wait_for_tasks` 默认 `receipt=delta`，命令行对应 `wait --receipt delta`。按节点显示执行方自报的 `changes` 字符串和 `requirement_ids` 列表（缺项不猜），以及文件、验证和风险。`receipt=compact` 与 `receipt=full` 继续兼容。
