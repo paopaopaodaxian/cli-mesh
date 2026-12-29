@@ -51,8 +51,18 @@ def receipt(meta, view):
 
 def runs(args):
     sid, cid, nid = (args[k] for k in ("session_id", "canvas_id", "node_id"))
-    view = view_of(args)
     run = args.get("run_id")
+    if args.get("view") == "delivery":
+        versions = history.list_runs(sid, cid, nid)
+        for row in versions:
+            if (row["current"] if run is None else row["run_id"] == run):
+                return {"node_id": nid, "run_id": row["run_id"], "status": row["status"],
+                        "delivery": row.get("delivery"), "handoff": row.get("handoff"),
+                        "verification": row.get("verification"), "artifact_check": row.get("artifact_check"),
+                        **{k: row[k] for k in ("verification_issue", "partial_check", "recheck") if row.get(k)},
+                        "verify_exit_code": row.get("verify_exit_code")}
+        raise ValueError("未找到该轮交付")
+    view = view_of(args)
     if run is None:
         versions = history.list_runs(sid, cid, nid)
         if view != "full":

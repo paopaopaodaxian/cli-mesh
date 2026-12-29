@@ -1,8 +1,7 @@
 """Antigravity built-in subagents & MCP CLI auto-synchronizer for CLI Mesh.
 
 Pure Python 3 standard library. Scans `~/.gemini/antigravity/brain` (or
-`CLI_MESH_AGY_BRAIN`) and incrementally mirrors conversations containing
-`invoke_subagent` or `call_mcp_tool` (`codex`/`claude`) calls into CLI Mesh's
+`CLI_MESH_AGY_BRAIN`) and incrementally mirrors top-level conversations into CLI Mesh's
 file-backed store without clobbering user `pinned` state.
 """
 
@@ -17,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import store
+from . import native_usage, store
 
 CONV_ID_RE = re.compile(r'\\?"conversationId\\?"\s*:\s*\\?"([a-fA-F0-9-]+)\\?"')
 USER_REQUEST_RE = re.compile(r"<USER_REQUEST>(.*?)</USER_REQUEST>", re.DOTALL)
@@ -274,7 +273,7 @@ def parse_conversation(
 ) -> Optional[Dict[str, Any]]:
     """Parse one top-level Antigravity transcript into structured session/canvas/node data.
 
-    Returns None if the conversation has no turns containing subagent or codex/claude MCP calls.
+    Only collaboration turns create canvases. Standalone chats keep session totals.
     """
     records = _read_jsonl(transcript_path)
     if not records:
@@ -467,9 +466,8 @@ def parse_conversation(
                     }
                 )
 
-    # Filter out empty-noise turns (must have >= 1 subagent or codex/claude MCP node)
     valid_turns = [t for t in turns if t["nodes"]]
-    if not valid_turns:
+    if not valid_turns and not first_user_title:
         return None
 
     # Deduplicate node_ids within a turn if any accidental collision occurs
@@ -484,8 +482,8 @@ def parse_conversation(
                 seen_ids[base_id] = 0
 
     cleaned_db_title = (db_title or "").strip()
-    title = cleaned_db_title or first_user_title or valid_turns[0]["summary"] or f"Antigravity {conv_id[:8]}"
-    created_at = records[0].get("created_at") or valid_turns[0]["created_at"]
+    title = cleaned_db_title or first_user_title or turns[0]["summary"] or f"Antigravity {conv_id[:8]}"
+    created_at = records[0].get("created_at") or turns[0]["created_at"]
     updated_at = records[-1].get("created_at") or created_at
 
     return {
@@ -497,6 +495,7 @@ def parse_conversation(
         "updated_at": updated_at,
         "has_running": has_running_node,
         "turns": valid_turns,
+        "controller_usage": native_usage.from_records("Antigravity", records, diagnostics=True),
     }
 
 
@@ -515,6 +514,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             new_data["pinned"] = bool(existing.get("pinned", False))
             if not existing.get("custom_title"):
                 new_data["title"] = parsed["title"]
+            new_data["controller_usage"] = parsed["controller_usage"]
             new_data["initiator"] = "Antigravity"
             if parsed.get("updated_at") and parsed["updated_at"] > (existing.get("updated_at") or ""):
                 new_data["updated_at"] = parsed["updated_at"]
@@ -525,6 +525,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             (sdir / "canvases").mkdir(parents=True, exist_ok=True)
             data = {
                 "session_id": sid,
+                "controller_usage": parsed["controller_usage"],
                 "title": parsed["title"],
                 "initiator": "Antigravity",
                 "pinned": False,

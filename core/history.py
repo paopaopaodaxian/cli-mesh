@@ -166,6 +166,18 @@ def _read_archived_logs(
     }
 
 
+def activity_meta(logs: Dict[str, Any], run_id: str) -> Dict[str, Any]:
+    """Use metadata for exactly the displayed attempt, including after a handoff."""
+    _validate_run_id(run_id)
+    _, folder = _resolve_node(logs["session_id"], logs["canvas_id"], logs["node_id"])
+    meta = store._read_json(folder / "meta.json")
+    if meta.get("run_id") != run_id:
+        meta = store._read_json(folder / "runs" / run_id / "meta.json")
+    if meta.get("run_id") != run_id or meta.get("log_pruned"):
+        return {}
+    return meta
+
+
 def read_logs(session_id: str, canvas_id: str, node_id: str,
               run_id: Optional[str], tail: Optional[int] = None) -> Dict[str, Any]:
     if tail is not None and (type(tail) is not int or tail < 0):

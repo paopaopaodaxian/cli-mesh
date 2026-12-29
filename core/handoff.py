@@ -133,7 +133,7 @@ def build(meta, result, report_path, changed_files, *, report=None):
     report_summary = (data or {}).get("summary")
     return {
         **delta_fields(data or {}),
-        **({"self_test": self_test((data, risks))} if meta.get("cli") in ("deepseek", "kimi") else {}),
+        **({"self_test": self_test((data, risks))} if meta.get("task_type") != "discussion" and (meta.get("cli") in ("deepseek", "kimi") or (meta.get("task_type") and meta.get("cli") != "shell")) else {}),
         "schema_version": 1,
         "node_id": meta.get("node_id"),
         "run_id": meta.get("run_id"),

@@ -14,12 +14,16 @@ window.initIssues = function ({api, element, statusChip, fullTime, refresh, show
   }
 
   function row(host, s, selected) {
+    if (!s.canvas_count && Object.hasOwn(s, "controller_usage")) {
+      host.replaceChildren(element("span", "status-chip idle", "仅主控"));
+      return;
+    }
     const cid = selected || s.current_canvas_id;
     const active = Object.hasOwn(s.issue_canvases || {}, cid) ? s.issue_canvases[cid] : null;
     const live = ["running","review","queued"].includes(s.status);
     const status = !live && active ? active.status : s.status;
     const badge = statusChip(status);
-    if (status === "failed" || status === "blocked") badge.textContent = "执行异常";
+    if (status === "failed" || status === "blocked") badge.textContent = active?.issue_label || "执行异常";
     host.replaceChildren(badge);
     const count = s.current_open + s.history_open;
     const here = active?.open ?? s.current_open;
@@ -69,7 +73,9 @@ window.initIssues = function ({api, element, statusChip, fullTime, refresh, show
           const card = element("section","issue-card");
           if (i === focus) card.dataset.focused = "true";
           const head = element("div","issue-meta");
-          head.append(statusChip(i.status), element("span","",i.canvas_id === current ? "当前画布" : "历史画布"),
+          const chip = statusChip(i.status);
+          if (i.issue_label) chip.textContent=i.issue_label;
+          head.append(chip, element("span","",i.canvas_id === current ? "当前画布" : "历史画布"),
                       element("span","",i.canvas_name || i.canvas_id));
           card.append(head, element("h3","",i.label || i.node_id),
                       element("p","issue-reason",i.reason || "未记录原因，可查看节点日志"));

@@ -23,6 +23,11 @@ if "run_node" in globals():
     import sys
 
     _server = sys.modules.get(f"{__package__}.mcp_server")
+    if _server and "delivery" not in _server._WATCHED_CORE_FILES:
+        for _name in ("native_usage", "usage"):
+            _mod = sys.modules.get(f"{__package__}.{_name}")
+            if _mod is not None:
+                importlib.reload(_mod)
     if _server and "handoff" not in _server._WATCHED_CORE_FILES:
         _handoff = sys.modules.get(f"{__package__}.handoff")
         if _handoff is not None:
@@ -46,7 +51,7 @@ DEFAULT_ADAPTERS: Dict[str, Dict[str, Any]] = {
         "color": "#2563eb",
         "cmd": ["dsh", "headless", "--json", "--", "{prompt}"],
         "default_timeout": 1200,
-        "default_idle_timeout": 360,
+        "default_idle_timeout": 480,
     },
     "kimi": {
         "name": "Kimi Code",
@@ -75,7 +80,7 @@ DEFAULT_ADAPTERS: Dict[str, Dict[str, Any]] = {
             "{prompt}",
         ],
         "default_timeout": 1200,
-        "default_idle_timeout": 180,
+        "default_idle_timeout": 480,
     },
     "shell": {
         "name": "Shell",
@@ -421,6 +426,9 @@ def run_node(
     deepseek_lane: Optional[str] = None,
     deepseek_fresh: bool = False,
     steps: Optional[List[str]] = None,
+    task_type: Optional[str] = None,
+    risk_level: Optional[str] = None,
+    _proof_for: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     from . import control, scheduler
 
@@ -428,7 +436,7 @@ def run_node(
         prompt = control.goal_prompt(cli, prompt, steps)
     return scheduler.submit(
         session_id, canvas_id, node_id, background=background, on_log=on_log,
-        spec=dict(cli=cli, label=label, prompt=prompt, parent_ids=parent_ids or [],
+        spec=dict(cli=cli, proof_for=_proof_for, task_type=task_type, risk_level=risk_level, label=label, prompt=prompt, parent_ids=parent_ids or [],
                   cwd=os.path.abspath(os.path.expanduser(cwd or os.getcwd())), layer=layer,
                   artifacts=artifacts or [], timeout=timeout, idle_timeout=idle_timeout,
                   allow_overlap=allow_overlap, max_retries=max_retries, verify_cmd=verify_cmd,

@@ -44,7 +44,7 @@ window.initReviews = function ({ api, show, refresh, toast }) {
     el('rerunButton').hidden = pending;
     if (pending) el('openReview').onclick = () => inspect(node);
     const host = el('delivery');
-    const key = JSON.stringify([node.run_id,node.handoff,node.inputs,node.workspace]);
+    const key = JSON.stringify([node.run_id,node.handoff,node.delivery,node.inputs,node.workspace]);
     if (host.dataset.key !== key) {
       window.renderDelivery(host,node);
       host.dataset.key = key;

@@ -53,5 +53,7 @@ class NativeUsageTests(unittest.TestCase):
             self.assertEqual(
                 read("Antigravity", path),
                 {"total_tokens": 1020, "cached_tokens": 800, "input_tokens": 1000,
-                 "output_tokens": 20, "source": "actual", "model": "test"},
+                 "output_tokens": 20, "source": "actual", "model": "test",
+                 "cache_stats": {"requests": 2, "cold_requests": 0,
+                                 "cold_input_tokens": 0, "max_context": 500}},
             )

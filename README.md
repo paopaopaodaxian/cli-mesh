@@ -6,7 +6,7 @@
 
 比如给订单导出加一列。主控先约定字段名，让两个任务并行修改接口和中文表头，再让 Shell 等两边都完成后跑回归。某一项没交付，点开那个节点就能看到谁尝试过、为什么转交、最后有没有通过检查。
 
-[v0.12.0 更新说明](CHANGELOG.md) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
+[v0.13.0 更新说明](CHANGELOG.md) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
 
 ## 我用得上吗？
 
@@ -34,6 +34,8 @@
 **主控和执行方可以不同。** AGY 对话框里仍可显示 Gemini。想让它派给 DeepSeek，可以把下面这句发在原对话里。
 
 > 你继续负责方案和最终验收。后续普通任务通过 CLI Mesh 用 `cli=auto` 派发，写清交付文件和检查命令。DeepSeek 未完成时让系统转交 Kimi 一次，两次都没通过就把原因告诉我。
+
+验收期间声明文件变化、验收命令超时或不可用时，Mesh 暂停自动重试和换模型，提示主控检查原因。已有成果可用新的只读命令[独立复验](docs/manual.md#验收异常与独立复验)，部分通过时保留异常。
 
 指定 `cli=kimi` 会直接调用 Kimi。看到「Kimi 接手」才表示发生了自动转交。普通 `auto` 或 `deepseek` 任务按会话规则续接，Kimi 接手始终独立执行。已在运行的任务继续由原执行方完成。[查看接手条件和升级排查](docs/manual.md#默认派发与接手)
 
@@ -126,6 +128,12 @@ Kimi 的续接规则保持兼容：在同一主控对话、同一工作目录、
 
 </details>
 
+## 0.13.0 按任务类型交付
+
+方案评审用 `task_type=discussion`，整批等待一次即可拿到各方的最终回答。代码、文档、缺陷修复和原型任务分别使用 `code`、`document`、`bugfix`、`prototype`。主控派发时选定风险等级，收到差异、自测和复验结果后独立核验。高风险项即使复验成功也会出现在重点核查清单里。
+
+[查看派发参数与示例](docs/manual.md#按任务类型交付和终验)
+
 ## 接入 Codex 或 Antigravity
 
 按需安装和登录执行端。在主控启动环境中用 `command -v dsh` 和 `command -v kimi` 检查路径。完整自动流程使用 DeepSeek Harness 的 `dsh headless --json` 和 Kimi CLI。实际模型和账号由对应 CLI 的本机配置决定。要复用 Kimi 会话，需安装支持 `--session` 的 Kimi CLI，项目实测版本为 2.10.0。DeepSeek 会话续接通过 `dsh headless --json` 原生 `--session-id` 完成，需保留 DSH 本机会话记录并使用默认模板。
@@ -142,7 +150,8 @@ Kimi 的续接规则保持兼容：在同一主控对话、同一工作目录、
 | 整批等待一次，默认 `delta` 查看本轮变化、需求编号、复验和风险，逐项详情用 `receipt=full` | `wait_for_tasks` |
 | 主动查看进度、交接摘要或 Token 用量 | `get_canvas_status` |
 | 复查某次执行的日志 | `get_node_runs` |
-| 查找同名文件，确认路径并关联后续复验 | `recheck_artifacts` |
+| [预览和恢复失败节点与阻塞下游](docs/manual.md#恢复失败节点和阻塞下游) | `recover_tasks` |
+| 独立复验已有成果、记录部分通过，或核对缺失路径 | `recheck_artifacts` |
 
 显式使用 Shell 查询时，简单的 `rg`、`grep`、`git grep` 或 `ls` 会在结果中附带 `shell_preview`。先看这几行，再决定是否调日志。
 

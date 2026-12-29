@@ -28,6 +28,41 @@
     parent.appendChild(box);
   }
 
+  window.renderSoloUsage = function (host, session) {
+    const usage = session.controller_usage;
+    const card = el('section');
+    card.className = 'solo-usage';
+    card.appendChild(el('h2', session.initiator + ' 主控 · 整段对话'));
+    host.replaceChildren(card);
+    if (!usage) {
+      card.appendChild(el('div', '暂无可核实的 Token 读数，本地日志记录用量后会自动更新。'));
+      return;
+    }
+    const total = el('div', format(usage.total_tokens));
+    total.className = 'solo-total';
+    card.append(el('div', usage.model), total, el('div', '累计实报 Token'));
+    const bar = el('div');
+    bar.className = 'solo-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    const values = el('div');
+    values.className = 'solo-values';
+    const parts = [
+      ['缓存读取', usage.cached_tokens, 'var(--green)'],
+      ['未缓存输入', Math.max(0, usage.input_tokens - usage.cached_tokens), 'var(--accent)'],
+      ['输出', usage.output_tokens, 'var(--amber)']
+    ];
+    for (const [label, count, color] of parts) {
+      bar.appendChild(el('span', null, { flex: String(count), background: color }));
+      const item = el('div');
+      item.append(el('span', null, { background: color }), label, el('strong', format(count)));
+      values.appendChild(item);
+    }
+    const note = el('div', '输入共 ' + format(usage.input_tokens) + ' Token，已包含缓存读取。'
+      + '本对话暂未派发任务。');
+    note.className = 'solo-note';
+    card.append(bar, values, note);
+  };
+
   window.renderUsage = function (host, data) {
     data = data && typeof data === 'object' ? data : {};
     const models = Array.isArray(data.models) ? data.models : [];
@@ -45,11 +80,24 @@
       metric(row, '其中缓存读取', controller.cached_tokens);
       metric(row, '其中输出', controller.output_tokens);
       card.appendChild(row);
+      const stats = controller.cache_stats;
+      if (stats) {
+        const line = '输入未命中缓存 ' + format(controller.input_tokens-controller.cached_tokens)
+          + ' · 零缓存请求 ' + format(stats.cold_requests) + ' / ' + format(stats.requests)
+          + ' 次，涉及 ' + format(stats.cold_input_tokens) + ' 输入 Token'
+          + ' · 单次最大输入 ' + format(stats.max_context);
+        card.appendChild(el('div', line, {marginTop:'8px',color:'#475569'}));
+      }
       card.appendChild(el('div', controller.model + ' · 包含本对话中未通过 Mesh 派发的工作。', {marginTop:'6px',color:'#65738a'}));
     } else {
       card.appendChild(el('div', '没有可核实的主控用量记录。', {marginTop:'5px', color:'#65738a'}));
     }
     root.appendChild(card);
+    if (data.controller_only) {
+      root.appendChild(el('div', '本对话仅有主控记录，暂无派发任务。'));
+      host.replaceChildren(root);
+      return;
+    }
     const heading = el('div', null, { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' });
     const title = el('div', null, { minWidth: '0' });
     title.appendChild(el('div', '派发任务', { color: '#4c1d95', fontSize: '15px', fontWeight: '700' }));

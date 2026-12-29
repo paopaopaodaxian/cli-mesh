@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from core import history, runner, store
+from core import brief, history, runner, store
 
 
 class DispatchTests(unittest.TestCase):
@@ -93,6 +93,11 @@ class DispatchTests(unittest.TestCase):
         self.assertTrue(node['timed_out'])
         self.assertEqual(node['attempt'], 1)
         self.assertEqual(node['status'],'failed')
+
+        receipt = brief.acceptance([node], [node['node_id']], 'attention', 'delta')
+        item = receipt['nodes'][0]
+        self.assertEqual(item['run_id'], node['run_id'])
+        self.assertEqual(item['recovery'], {'tool': 'recover_tasks', 'action': 'preview'})
 
     def test_verifier_cannot_delete_deliverable(self):
         node = runner.run_node(**self.options, prompt="echo test > result.txt",

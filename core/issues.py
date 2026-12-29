@@ -4,7 +4,7 @@ import hashlib
 import json
 import uuid
 
-from . import store
+from . import checks, store
 
 ERRORS = ("failed", "blocked")
 
@@ -28,8 +28,11 @@ def summarize(canvases):
         counts = Counter("resolved" if resolved(n) else n.get("status", "queued")
                          for n in canvas.get("nodes", []))
         totals.update(counts)
+        opened = [n for n in canvas.get("nodes", []) if n.get("status") in ERRORS and not resolved(n)]
         status = next((s for s in ("failed", "blocked", "unknown", "resolved", "done") if counts[s]), "idle")
-        rows[canvas["canvas_id"]] = dict(status=status, open=counts["failed"] + counts["blocked"])
+        row = rows[canvas["canvas_id"]] = dict(status=status, open=len(opened))
+        if opened and all(n.get("verification_issue") for n in opened):
+            row["issue_label"] = "部分通过" if all(n.get("partial_check") for n in opened) else "验收异常"
     active = next((s for s in ("running", "review", "queued") if totals[s]), None)
     current = rows.get(latest, dict(status="idle", open=0))
     count = totals["failed"] + totals["blocked"]
@@ -60,6 +63,8 @@ def listing(sid):
                               verify_exit_code=node.get("verify_exit_code"),
                               at=node.get("ended_at") or node.get("updated_at"),
                               attempt=node.get("attempt", 1), resolution=node.get("resolution"),
+                              issue_label=("部分通过" if node.get("partial_check") else
+                                           "验收异常" if checks.verification_issue(node) else None),
                               revision=_revision(node)))
     items.sort(key=lambda i: store.parse_iso(i["at"]), reverse=True)
     return dict(items=items)

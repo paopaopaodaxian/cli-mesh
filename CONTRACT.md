@@ -1,10 +1,13 @@
-# CLI Mesh 0.12.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.13.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.12.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.13.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
 ## 0.10.0 DeepSeek 会话与用量
+
+- Kimi 节点按 `run_id` 查询完整日志时，可传 `activity=kimi` 获取额外的 `activity_log`。按会话、工作目录、执行时间及轮次校验 `agents/main/wire.jsonl`，新任务在 `kimi_session.prompt_sha256` 保存派发内容的校验值，未获取会话 ID 时必须唯一匹配。本机按 `toolCallId` 配对工具事件，返回过滤后的动作行，缺少明确状态的返回仅标为已返回。此字段不参与用量、调度或验收，不改写原日志。
+- 本地增补的工具记录沿用每轮 `output.log`。按 DSH 的 `callId` 匹配 `tool_call` 和 `tool_result`，写入本轮序号、开始时刻、工具名、操作摘要、调用状态和耗时。命令、结果原文、原始调用 ID、比较摘要均不作为工具字段落盘。调用状态不参与节点验收。运行结束未配对的调用显示无结果。旧格式 `[DeepSeek] bash` 默认只参与计数。观测台按 run_id 请求完整日志并传 `activity=1` 时，可额外返回 `activity_log`。仅使用与本次运行匹配的本机原生工具事件，复用相同的摘要过滤，不改写原始日志。
 
 - 标准适配器使用 `dsh headless --json`，续接时在 `--` 之前传入 `--session-id`。参数仅来自本地核实的索引。每个主控对话、真实目录、适配器和原生存储目录独立分组，在 `sessions/<sid>/.deepseek/<scope-hash>/` 下按工作线保存互斥锁和索引。默认读取本机 DeepSeek CLI 的会话目录，其他安装可用 `CLI_MESH_DEEPSEEK_SESSIONS` 指向 DSH 的 sessions 目录。
 - 优先并行，每条工作线仅允许一个写入者。首选线忙时先用其他空闲会话，不够时新开，并记录 `branched_from`。自动分流时，单上游仍持有对应轮次才能续接，分支不会接入已推进的兄弟会话。多上游同样优先续接空闲的上游会话，接收全部上游摘要。重跑、重试、人工审核、隔离执行和 Kimi 接手均不续接原会话。
@@ -201,6 +204,7 @@ $CLI_MESH_HOME/
 - `reason`：等待、失败、阻断或调度异常原因；正常执行时可为空字符串。
 - `verification`：
   - `pending`：排队或运行中，尚无最终核验结果。
+  - `not_applicable` 只读讨论成功交付，无代码验收。
   - `not_requested`：主命令成功，未声明产物且未提供 `verify_cmd`。
   - `artifacts_checked`：声明产物全部通过核验，且未提供 `verify_cmd`。
   - `passed`：验收命令通过，且验收后的产物复核通过。
@@ -313,11 +317,19 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 
 ### 3.4 自动重试、手动重跑与超时
 
-- 主命令非零退出、产物核验失败或验收失败后，若 `retry_index < max_retries`，归档失败尝试、清空当前日志、生成新 `run_id`，再排队执行。
+- 验收期间声明文件内容变化、验收超时或验收退出码 126、127 时，保持 `status=failed` 与 `verification=failed`。新增 `verification_issue.kind` 为 `artifacts_changed`、`verifier_timeout` 或 `verifier_unavailable`，可用时保存文件的前后 SHA-256。禁止自动重试和换模型，回执含 `failure_kind`，命令计入 `commands.invalid`。
+- `recheck_artifacts` 的 `verify` 仅限主控 CLI/MCP，提交新只读命令，生成绑定原节点和轮次的 Shell 证据。浏览器可预览、记录部分通过或确认，不能提交 Shell 命令。`partial` 记录 `partial_check` 并保留失败状态，后续需新证据。`confirm` 保存原始信息至 `recheck.original`，当前状态变为 `done/rechecked`。详见[独立复验](docs/manual.md#验收异常与独立复验)。
+- 主命令非零退出、产物核验失败或普通验收断言失败后，若 `retry_index < max_retries`，归档失败尝试、清空当前日志、生成新 `run_id`，再排队执行。
 - `attempt` 跨自动重试和手动重跑持续递增；`retry_index` 只统计本次提交内的自动重试。
 - 已成功、达到重试上限或发生超时的尝试结束本次执行。**主命令或验收命令超时不自动重试**，`timed_out=true`。
 - 手动重跑要求原节点不在 `queued` 或 `running`。它归档当前尝试、递增 `attempt`、重置 `retry_index=0` 并生成新 `run_id`；继承原命令、依赖、产物、验收与重试配置，可通过 HTTP 请求覆盖 `timeout`，`allow_overlap` 重置为 `false`。
 - 手动重跑默认禁止重叠写入，重新检查父依赖、冲突和并发名额，因此返回状态可能是 `queued`、`running` 或 `blocked`。
+
+#### 恢复失败节点和阻塞下游
+
+MCP `recover_tasks` 和同源 POST `/api/nodes/<sid>/<cid>/<nid>/recover` 共用调度逻辑，网页的来源、请求头要求与人工确认相同。传入目标的 `session_id`、`canvas_id`、`node_id`（HTTP 在路径中）、当前 `run_id` 和 `action=preview`，可指定首节点 `idle_timeout`。返回按依赖排列的 `nodes` 及 `fingerprint`。保留原参数，设 `action=confirm` 并带回指纹提交，返回 `session_id`、`canvas_id`、`node_ids`、`next=wait_for_tasks`。确认时重新检查当前轮、范围和参数。旧指纹不能重复提交。启动中途出错时须核对已提交节点，已启动的任务不会回滚。
+
+仅当前轮未解决的执行失败可作为首项。下游仅包含因上游未通过而未启动的阻塞节点，其余父项须已通过。不同失败分支、冲突、已解决及人工决策不自动跨越。同画布在首项失败后启动的成功或待确认任务若已声明相同产物路径，将拒绝整组恢复。未声明的写入无法据此识别。详见[手册](docs/manual.md#恢复失败节点和阻塞下游)。
 
 ### 3.5 严格产物内容核验与验收顺序
 
@@ -346,7 +358,7 @@ CLI 0.2.0 起， `python3 cli_mesh.py run` 新增以下参数：
 ```json
 {
   "ok": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -614,7 +626,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.12.0`。提供七个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.13.0`。提供八个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 
@@ -624,6 +636,15 @@ MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo
 
 - 可选参数包括 `canvas_name`、`session_id`、`title`、`initiator`（默认 `mcp`）、`canvas_id`、`root_label`、`root_prompt`、`root_node_id`（默认 `root`）。
 - 返回 `{"session": ..., "canvas": ...}`；提供 `root_label` 时还返回 `root_node`。
+
+### 0.13 分类型交付
+
+`dispatch_cli` 及批次内每项可选 `task_type` 和 `risk_level`。枚举与示例见[手册](docs/manual.md#按任务类型交付和终验)。两者随尝试保留，重试前归档旧交付并清空本轮证据。无类型的旧请求不改变批次指纹。所有回执模式均保留类型化交付，`get_node_runs(view="delivery")` 返回当前或指定尝试的交付与核验，不含过程日志。
+
+- `delivery` 包含 `task_type`、`risk_level`、主控建议 `review`。讨论只交付最终正文 `answer`，最多 65,536 字符，超出标记 `truncated` 并进入 focus。非原生文本适配器以独占行 `CLI_MESH_ANSWER_BEGIN`、`CLI_MESH_ANSWER_END` 包裹正文。讨论模式不接受验收命令、声明文件及非 shared 工作区。
+- 改动报告的 `details` 经白名单投影为 `delivery.reported`。code 用 implementation/tests，document 用 locations/edits，bugfix 用 cause/fix/regression，prototype 用 pages/interactions/tests。每项上限 500 字符。自报不能设置独立核验状态。
+- `delivery.evidence.files` 含相对路径、变更状态和可取得的前后 SHA-256。仅比较声明的普通文件，最多 256 个。差异 `diff` 默认回执最多 2,000 字符（其余用 more 标识），完整交付保留至多 24,000 字符。二进制、受限路径、大文件或超出限制时检查 `truncated` 和各文件状态。主控核对重点项和实际差异后终验。
+- Codex 执行端采用 JSON 事件，实报输入包含缓存。主控计量对增量记录求和，旧累计快照只取最后一份，两种来源不叠加。AGY 与有逐次计量记录的 Codex 主控 `cache_stats` 包含请求数、零缓存请求及其输入量、最大单次上下文。
 
 ### 0.12 目标内步骤与查询结果
 

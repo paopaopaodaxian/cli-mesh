@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import agy_sync, codex_sync, history, recheck, review, runner, store
+from . import agy_sync, codex_sync, deepseek_activity, history, kimi_activity, recheck, review, runner, store
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 WEB_INDEX_PATH = PROJECT_ROOT / "web" / "index.html"
@@ -126,7 +126,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     self._send_html(HTTPStatus.OK, PLACEHOLDER_HTML)
                 return
 
-            if path in ("/delivery.js", "/review.js", "/usage.js", "/recheck.js", "/context.js", "/issues.js", "/dispatch.js", "/agent.js", "/groups.js", "/layout.js", "/scene.js", "/camera.js", "/board.js"):
+            if path in ("/activity.js", "/delivery.js", "/review.js", "/usage.js", "/recheck.js", "/context.js", "/issues.js", "/dispatch.js", "/agent.js", "/groups.js", "/layout.js", "/scene.js", "/camera.js", "/board.js", "/turns.js"):
                 js = WEB_INDEX_PATH.with_name(path[1:]).read_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/javascript; charset=utf-8")
@@ -150,7 +150,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "version": "0.12.0",
+                        "version": "0.13.0",
                         "home": str(store.get_home()),
                         "code_mtime": SERVER_CODE_MTIME,
                     },
@@ -200,6 +200,9 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
             # GET /api/sessions/<session_id>
             if len(parts) == 3 and parts[0] == "api" and parts[1] == "sessions":
                 detail = store.get_session_detail(parts[2])
+                if "controller_usage" in detail["session"] and os.getenv("CLI_MESH_DISABLE_AGY_SYNC") != "1":
+                    from . import controller_turns
+                    detail["timeline"] = controller_turns.for_session(parts[2])
                 self._send_json(HTTPStatus.OK, detail)
                 return
 
@@ -237,6 +240,12 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     )
                 else:
                     logs = store.read_logs(parts[2], parts[3], parts[4], tail=tail)
+                mode = (query.get("activity") or [""])[0]
+                if run_id and tail is None and mode in ("1", "kimi"):
+                    provider = kimi_activity if mode == "kimi" else deepseek_activity
+                    activity = provider.for_drawer(logs, run_id)
+                    if activity:
+                        logs["activity_log"] = activity
                 self._send_json(HTTPStatus.OK, logs)
                 return
 
@@ -258,7 +267,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
 
             calibration = len(parts) == 4 and parts[:2] == ["api", "sessions"] and parts[3] == "context"
             if calibration or (len(parts) == 6 and parts[:2] == ["api", "nodes"]
-                               and parts[5] in ("decision", "recheck", "resolution")):
+                               and parts[5] in ("decision", "recheck", "resolution", "recover")):
                 port = self.server.server_port
                 hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
                 host = self.headers.get("Host")
@@ -275,6 +284,10 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                 if parts[5] == "resolution":
                     from . import issues
                     self._send_json(HTTPStatus.OK, issues.mark(*parts[2:5], body))
+                    return
+                if parts[5] == "recover":
+                    from . import recovery
+                    self._send_json(HTTPStatus.OK, recovery.process(*parts[2:5], body))
                     return
                 if parts[5] == "recheck":
                     self._send_json(HTTPStatus.OK, recheck.process(*parts[2:5], body))

@@ -1,8 +1,7 @@
 """Codex local session rollout auto-synchronizer for CLI Mesh.
 
 Pure Python 3 standard library. Scans `~/.codex/sessions/**/*.jsonl` (or
-`CLI_MESH_CODEX_SESSIONS`) and incrementally mirrors top-level Codex sessions
-containing cross-agent MCP calls or `spawn_agent` calls into CLI Mesh's
+`CLI_MESH_CODEX_SESSIONS`) and incrementally mirrors top-level Codex sessions into CLI Mesh's
 file-backed store without clobbering user `pinned` or `custom_title` state.
 """
 
@@ -15,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import agy_sync, codex_titles, store
+from . import agy_sync, codex_titles, native_usage, store
 from .codex_titles import get_codex_db_path, get_codex_sessions_dir
 
 XML_BLOCK_RE = re.compile(
@@ -250,7 +249,7 @@ def parse_rollout(
 ) -> Optional[Dict[str, Any]]:
     """Parse one Codex rollout jsonl into structured session/canvas/node data.
 
-    Returns None if this is a subagent rollout or has no cross-agent/subagent calls.
+    Only collaboration turns create canvases. Standalone chats keep session totals.
     """
     records = agy_sync._read_jsonl(rollout_path)
     if not records:
@@ -259,6 +258,7 @@ def parse_rollout(
     raw_session_id = ""
     session_created_at = ""
     is_subagent = False
+    is_exec = False
 
     # Pre-index function_call_output by call_id
     outputs_by_call_id: Dict[str, Tuple[Optional[str], str]] = {}
@@ -272,6 +272,7 @@ def parse_rollout(
             raw_session_id = str(payload.get("id") or "").strip()
             session_created_at = str(payload.get("timestamp") or rec.get("timestamp") or "").strip()
             source = payload.get("source")
+            is_exec = source == "exec" or payload.get("originator") == "codex_exec"
             if isinstance(source, dict) and "subagent" in source:
                 is_subagent = True
         elif rtype == "response_item" and payload.get("type") == "function_call_output":
@@ -287,10 +288,6 @@ def parse_rollout(
 
     if is_subagent:
         return None
-
-    if not raw_session_id:
-        # Fallback to stem if session_meta is missing
-        raw_session_id = rollout_path.stem
 
     turns: List[Dict[str, Any]] = []
     current_turn: Optional[Dict[str, Any]] = None
@@ -381,8 +378,11 @@ def parse_rollout(
     _apply_agent_events(spawns, records)
     has_running = any(n["status"] == "running" for turn in turns for n in turn["nodes"])
     valid_turns = [t for t in turns if t["nodes"]]
-    if not valid_turns:
+    # A headless exec may already be accounted for as a dispatched task.
+    if not valid_turns and (not first_user_title or is_exec or not raw_session_id):
         return None
+
+    raw_session_id = raw_session_id or rollout_path.stem
 
     # Deduplicate node_ids within a turn
     for t in valid_turns:
@@ -396,8 +396,8 @@ def parse_rollout(
                 seen_ids[base_id] = 0
 
     db_title = (db_titles or {}).get(raw_session_id, "").strip()
-    title = db_title or first_user_title or valid_turns[0]["summary"] or f"Codex {raw_session_id[:8]}"
-    created_at = session_created_at or records[0].get("timestamp") or valid_turns[0]["created_at"]
+    title = db_title or first_user_title or turns[0]["summary"] or f"Codex {raw_session_id[:8]}"
+    created_at = session_created_at or records[0].get("timestamp") or turns[0]["created_at"]
     updated_at = records[-1].get("timestamp") or created_at
 
     return {
@@ -409,6 +409,7 @@ def parse_rollout(
         "updated_at": updated_at,
         "has_running": has_running,
         "turns": valid_turns,
+        "controller_usage": native_usage.from_records("Codex", records, diagnostics=True),
     }
 
 
@@ -426,6 +427,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             new_data["pinned"] = bool(existing.get("pinned", False))
             if not existing.get("custom_title"):
                 new_data["title"] = parsed["title"]
+            new_data["controller_usage"] = parsed["controller_usage"]
             new_data["initiator"] = "Codex"
             if parsed.get("updated_at") and parsed["updated_at"] > (existing.get("updated_at") or ""):
                 new_data["updated_at"] = parsed["updated_at"]
@@ -436,6 +438,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             (sdir / "canvases").mkdir(parents=True, exist_ok=True)
             data = {
                 "session_id": sid,
+                "controller_usage": parsed["controller_usage"],
                 "title": parsed["title"],
                 "initiator": "Codex",
                 "pinned": False,

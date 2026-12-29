@@ -1,3 +1,5 @@
+from . import checks as artifact_checks, delivery
+
 RECEIPTS = ("delta", "compact", "full")
 
 
@@ -15,7 +17,7 @@ def _text(value, limit):
 def node(meta, *, result=False):
     meta = meta if isinstance(meta, dict) else {}
     out, truncated = {}, False
-    fields = ("node_id", "run_id", "label", "cli", "status", "verification",
+    fields = ("task_type", "risk_level", "node_id", "run_id", "label", "cli", "status", "verification",
               "attempt", "exit_code", "reason", "parent_ids", "fallback_from", "fallback_reason")
     for key in fields:
         value = meta.get(key)
@@ -28,6 +30,23 @@ def node(meta, *, result=False):
             truncated |= cut
         if _present(value):
             out[key] = value
+    issue = artifact_checks.verification_issue(meta)
+    if issue:
+        out["failure_kind"] = issue["kind"]
+        if issue.get("changes"):
+            out["verification_changes"] = list(issue["changes"])[:8]
+        out["guidance"] = "验收异常。核对验收命令、文件及环境，勿直接重跑或换模型。"
+        if meta.get("current", True) and artifact_checks.can_recheck(meta):
+            out["recovery"] = dict(tool="recheck_artifacts", action="verify",
+                                   required=["verify_cmd"], hint="请提供覆盖原要求的新只读命令")
+        if meta.get("partial_check"):
+            out["coverage"] = "partial"
+            out["remaining"] = meta["partial_check"]["reason"]
+    elif meta.get("status") == "failed" and meta.get("run_id"):
+        out["failure_kind"] = ("artifact_check" if (meta.get("artifact_check") or {}).get("missing")
+                               or (meta.get("artifact_check") or {}).get("unchanged")
+                               else "test_failed" if meta.get("verify_exit_code") is not None
+                               else "execution_failed")
     if meta.get("status") == "review":
         out["workspace_mode"] = meta.get("workspace_mode") or "unknown"
     for field in ("kimi_session", "deepseek_session"):
@@ -37,6 +56,8 @@ def node(meta, *, result=False):
     if meta.get("recheck"):
         out["evidence_node"] = meta["recheck"]["evidence"]["node_id"]
     if result:
+        if meta.get("delivery"):
+            out["delivery"] = meta["delivery"]
         check = meta.get("artifact_check") or {}
         if check.get("missing"):
             out["missing"] = check["missing"][:5]
@@ -159,26 +180,45 @@ def acceptance(selected, requested, event, receipt="compact"):
             if code is None:
                 commands["not_run"] += 1
             else:
-                commands["passed" if code == 0 else "failed"] += 1
+                commands["invalid" if artifact_checks.verification_issue(meta)
+                         else "passed" if code == 0 else "failed"] += 1
                 item["verify_exit_code"] = code
-        reasons = []
+        reasons = delivery.issues(meta)
+        discussion = meta.get("task_type") == "discussion"
+        if artifact_checks.verification_issue(meta):
+            reasons.append(item["failure_kind"])
+            if item.get("coverage") == "partial":
+                reasons.append("partial")
         if status != "done":
             reasons.append(status)
-        if meta.get("cli") in ("deepseek", "kimi") and status in ("done", "review", "failed"):
+        if (not discussion and status in ("done", "review", "failed") and
+                (meta.get("cli") in ("deepseek", "kimi") or (meta.get("task_type") and meta.get("cli") != "shell"))):
             test = item.setdefault("self_test", {"status": "missing"})
             tests[test["status"]] += 1
             if test["status"] != "passed":
                 reasons.append("self_test_" + test["status"])
-        if status == "done" and verification not in ("passed", "rechecked"):
+        if not discussion and status == "done" and verification not in ("passed", "rechecked"):
             reasons.append("artifacts_only" if verification == "artifacts_checked" else "unverified")
         if item.get("open_risks"):
             reasons.append("open_risks")
         if reasons:
             focus.append({"node_id": meta["node_id"], "reasons": reasons})
-        if receipt == "delta":
+        if meta.get("task_type"):
+            # Typed receipts always retain the final answer or independent evidence.
+            if discussion and item.get("delivery", {}).get("answer"):
+                item.pop("summary", None)
+            evidence = (item.get("delivery") or {}).get("evidence")
+            if evidence and receipt != "full" and len(evidence.get("diff", "")) > 2000:
+                item["delivery"] = dict(item["delivery"], evidence=dict(evidence,
+                    diff=evidence["diff"][:2000], more=True))
+        elif receipt == "delta":
             item = _delta_node(item, meta, bool(reasons))
         elif receipt == "compact":
             item = _compact_node(item, meta, meta["node_id"] in parents, bool(reasons))
+        if (status == "failed" and not artifact_checks.verification_issue(meta) and meta.get("timed_out") and meta.get("run_id")
+                and meta.get("verify_exit_code") is None and not (meta.get("resolution") or {}).get("resolved")):
+            item["run_id"] = meta["run_id"]
+            item["recovery"] = {"tool": "recover_tasks", "action": "preview"}
         items.append(item)
     return {"acceptance": {"requested": len(requested), "status": dict(states),
                            "self_test": dict(tests), "verification": dict(checks),

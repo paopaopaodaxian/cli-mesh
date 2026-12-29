@@ -295,6 +295,99 @@
       scrollbar-width: thin;
       scrollbar-color: #cdd3df transparent;
     }
+    .turn-canvas { max-width: 1460px; margin: auto; padding: 24px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .turn-totals, .turn-detail, .turn-card, .turn-child {
+      background: var(--panel); border: 1px solid var(--line-strong); border-radius: 13px; box-shadow: var(--shadow-sm);
+    }
+    .turn-totals { display:grid; grid-template-columns: 1.25fr repeat(3,1fr); padding: 20px 24px; gap: 17px; }
+    .turn-totals strong { display:block; font-size:clamp(18px,2.3cqw,25px); letter-spacing:-.025em; color:var(--ink); margin-top:6px; overflow-wrap:anywhere; }
+    .turn-totals div:first-child strong { color:var(--accent-dark); }
+    .turn-totals div:not(:first-child) span::before { content:"";display:inline-block; background:var(--green); border-radius:3px;width:9px;height:9px;margin-right:6px; }
+    .turn-totals div:nth-child(3) span::before { background:var(--accent); }
+    .turn-totals div:nth-child(4) span::before { background:var(--amber); }
+    .turn-bar { display:flex; height:6px; background:var(--bg); border-radius:5px; overflow:hidden; grid-column:1/-1; }
+    .turn-totals small { grid-column:1/-1; color:#91631e; font-size:12px; }
+    .turn-heading { margin:24px 0 4px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .turn-heading strong, .turn-detail h3 { color:var(--ink); font-weight:650; font-size:14px; margin:0; }
+    .turn-heading button { background:white; border:1px solid var(--line); padding:5px 10px; }
+    .turn-strip { position:relative; display:flex; align-items:flex-start; gap:32px; padding:10px 3px 16px; overflow:auto; scrollbar-width:thin; scrollbar-color:#c1c7dd transparent; }
+    .turn-column { flex:0 0 min(288px, 100%); min-width:0; position:relative; }
+    .turn-column + .turn-column::before { content:""; position:absolute; left:-32px; top:108px; width:32px; height:2px; background:#b7b3ed; }
+    .turn-column + .turn-column::after { content:""; position:absolute; left:-7px; top:105px; border:4px solid transparent; border-left:7px solid #9994de; }
+    .turn-card { display:flex; width:100%; flex-direction:column; gap:12px; padding:16px; text-align:left; color:var(--muted); }
+    .turn-card:hover, .turn-child:hover { border-color:#a9a4f6; }
+    .turn-card[aria-expanded=true] { border-color:var(--accent); box-shadow:0 0 0 2px #635bdf1a; }
+    .turn-line { display:flex; gap:4px; align-items:center; justify-content:space-between; font-size:11px; }
+    .turn-line b { padding:4px 8px; border-radius:6px; color:var(--accent-dark); background:var(--accent-soft); font-size:12px; }
+    .turn-question { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; color:var(--ink); height:40px; line-height:20px; font-size:14px; font-weight:600; }
+    .turn-model, .turn-child>span:nth-child(2) { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+    .turn-amount { color:var(--ink); font-size:22px; font-weight:650; }
+    .turn-amount small { font-size:11px; font-weight:450; color:var(--muted); }
+    .turn-child { display:flex; position:relative; width:100%; gap:8px; color:var(--ink); padding:10px; margin-top:14px; align-items:center; border-radius:9px; text-align:left; }
+    .turn-child b { color:var(--accent-dark); }
+    .turn-child .status-chip { margin-left:auto; flex-shrink:0; }
+    .turn-disclosure { display:flex; align-items:center; gap:6px; padding-top:11px; border-top:1px solid var(--line); font-size:11px; }
+    .turn-disclosure .icon { width:14px; height:14px; color:var(--accent); }
+    .turn-card[aria-expanded=true] .turn-disclosure .icon { transform:rotate(90deg); }
+    .turn-action { margin-left:auto; color:var(--accent-dark); }
+    .turn-issues, .turn-live { padding:2px 5px; border-radius:5px; background:var(--red-soft); color:#bd3542; }
+    .turn-live { background:var(--blue-soft); color:#2768ac; }
+    .turn-expanded:not(:empty) { margin:6px 0 14px; border:1px solid #cfcdf4; border-radius:14px; background:white; overflow:hidden; box-shadow:var(--shadow-sm); }
+    .turn-nav, .turn-toolbar { display:flex; align-items:center; flex-wrap:wrap; padding:8px 16px; gap:8px; border-bottom:1px solid var(--line); }
+    .turn-nav strong { color:var(--ink); margin-right:5px; font-size:13px; }
+    .turn-nav button { font-size:12px; padding:6px 10px; }
+    .turn-nav button[aria-pressed=false] { color:var(--muted); }
+    .turn-nav button[aria-pressed=true] { background:var(--accent-soft); }
+    .turn-toolbar { background:#fbfcfe; font-size:11px; gap:10px; }
+    .turn-nav-summary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0 8px; }
+    .turn-nav-amount { font-weight:550; color:var(--ink); margin-right:10px; }
+    .turn-flow { position:relative; container-type:inline-size; }
+    .turn-flow .mesh-world.distant .node-card .node-title { font-size:25px; line-height:1.28; }
+    .turn-flow .mesh-world.distant .node-topline>* { font-size:20px; height:32px; }
+    @container (max-width:860px) {
+      .turn-nav-summary { display:none; }
+      .turn-nav-amount { margin-left:auto; }
+    }
+    @container (max-width:640px) {
+      .turn-nav-amount { display:none; }
+      .turn-nav, .turn-toolbar { padding:6px 10px; gap:4px; }
+      .turn-nav button { padding:6px; }
+    }
+    .turn-expanded .turn-detail { margin:0; box-shadow:none; border:0; }
+    .turn-expanded .turn-detail h3 { font-size:13px; }
+    .turn-flow .mesh-world.distant .group-toggle { padding:0; gap:6px; }
+    .turn-flow .mesh-world.distant .group-name { font-size:28px; }
+    .turn-flow .mesh-world.distant .group-toggle::after { font-size:23px; }
+    .turn-detail { padding:20px; margin:8px 0; }
+    .turn-prompt { overflow-wrap:anywhere; margin:8px 0 16px; line-height:1.6; }
+    .turn-table { overflow:auto; max-height:340px; scrollbar-width:thin; }
+    .turn-table table { width:100%; text-align:right; white-space:nowrap; border-spacing:0; }
+    .turn-table th, .turn-table td { padding:10px; border-bottom:1px solid var(--line); }
+    .turn-table th { position:sticky; top:0; background:var(--panel-subtle); font-weight:550; }
+    .turn-table td { color:#42516c; }
+    .turn-table td:last-child { font-weight:650; color:var(--ink); }
+    .turn-table :is(th,td):nth-child(-n+3) { text-align:left; }
+    .turn-table tr:hover td { background:var(--accent-soft); }
+    .turn-note { margin-top:12px; line-height:1.6; }
+    @container (max-width: 640px) {
+      .turn-canvas { padding:14px; }
+      .turn-totals { grid-template-columns:repeat(2,1fr); padding:15px; }
+      .turn-heading span { display:none; }
+    }
+    .solo-usage {
+      width: min(580px, calc(100% - 32px)); margin: clamp(24px, 9vh, 100px) auto;
+      padding: clamp(18px, 4cqw, 32px); border: 1px solid var(--line-strong);
+      background: white; border-radius: 16px; box-shadow: var(--shadow-sm);
+      font-size: 13px; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+    }
+    .solo-usage h2 { font-size: 14px; color: var(--ink); margin: 0 0 8px; }
+    .solo-total { font-size: clamp(26px, 6cqw, 40px); color: var(--ink); font-weight: 700; margin: 22px 0 4px; }
+    .solo-bar { display: flex; height: 9px; margin: 24px 0 16px; border-radius: 5px; overflow: hidden; }
+    .solo-values { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+    .solo-values div { flex: 1 0 110px; font-size: 12px; }
+    .solo-values strong { display: block; margin-top: 6px; font-size: 18px; color: var(--ink); }
+    .solo-values span { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+    .solo-note { border-top: 1px solid var(--line); padding-top: 16px; line-height: 1.7; font-size: 12px; }
     .graph-stage { position: relative; margin: 0 auto; }
     .edges { position: absolute; inset: 0; z-index: 1; overflow: visible; pointer-events: none; }
     .edge { fill: none; stroke: #bdc6d5; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
@@ -402,7 +495,25 @@
     .code-block.placeholder { color: var(--faint); font-family: var(--font); font-style: italic; }
     .cwd-line { margin-top: 8px; color: var(--faint); font-family: var(--mono); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
     .log-block { max-height: 410px; min-height: 86px; color: #d9e2f0; background: #182130; border-color: #182130; line-height: 1.65; white-space: pre-wrap; scrollbar-width: thin; scrollbar-color: #4b5668 #182130; }
+    #toolActivity { max-height:410px; overflow:auto; margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:10px; scrollbar-width:thin; }
+    .activity-count { position:sticky; top:0; background:#f5f6fc; padding:10px 12px; color:#525e78; font-size:12px; }
+    .activity-entry { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:baseline; gap:3px 9px; padding:5px 11px; font-size:13px; line-height:1.55; }
+    .activity-entry:hover { background:#f5f6fc; }
+    .activity-entry time { font:12px var(--mono); color:#56627c; }
+    .activity-summary { overflow-wrap:anywhere; white-space:pre-wrap; }
+    .activity-status { font-size:11px; color:#56607a; }
+    .activity-status[data-result="成功"] { color:#08735c; }
+    .activity-status[data-result="失败"] { color:#af2b36; font-weight:600; }
+    .activity-status[data-result="待返回"] { color:#1f66ad; }
+    .activity-repeat { grid-column:2/-1; color:#955208; font-size:12px; }
+    .activity-legacy { white-space:pre-line; padding:12px; color:#58637c; font-size:12px; line-height:1.8; }
     .log-block.placeholder { color: #8491a5; }
+    .log-block[data-preview]::after { content: attr(data-preview); display: block; margin-top: 10px; padding-top: 8px; border-top: 1px solid currentColor; font: 11px var(--font); opacity: .75; }
+    .output-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+    .output-actions .button { min-height: 27px; font-size: 11px; padding: 0 8px; gap: 4px; }
+    .output-actions .button .icon { width: 12px; height: 12px; }
+    #toggleOutput { color: var(--accent); }
+    #outputMode { color: var(--muted); font-size: 11px; margin-right: auto; }
     .log-notices { display: grid; gap: 7px; margin-bottom: 9px; }
     .notice { padding: 9px 10px; border: 1px solid #f0ddb8; border-radius: 7px; color: #946618; background: var(--amber-soft); font-size: 10px; line-height: 1.55; }
     .notice.pruned { color: #526174; background: #f0f4f8; border-color: #dfe6ed; }
@@ -416,6 +527,7 @@
     .artifact-check-badge.warn { color: var(--amber); background: var(--amber-soft); border: 1px solid #f0ddb8; }
     .artifact-check-badge.fail { color: var(--red); background: var(--red-soft); border: 1px solid #f0c4c8; }
     .artifact-check-detail { margin-bottom: 9px; padding: 8px 10px; border: 1px solid #f0ddb8; border-radius: 7px; color: #946618; background: var(--amber-soft); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+    #recoverButton { margin-bottom:8px; }
     .drawer-footer { flex: 0 0 auto; padding: 13px 20px; border-top: 1px solid var(--line); background: #fbfcfe; }
     .drawer-backdrop { display: none; }
 
@@ -753,7 +865,7 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.12.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.13.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
@@ -882,9 +994,20 @@
         </section>
 
         <section class="detail-section">
-          <div class="section-heading"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"></use></svg><h3>完整输出日志</h3><span id="logMeta" class="section-meta"></span></div>
-          <div id="logNotices" class="log-notices"></div>
-          <pre id="logContent" class="code-block log-block placeholder">正在加载完整日志…</pre>
+          <div class="section-heading">
+            <svg class="icon" aria-hidden="true"><use href="#icon-terminal"></use></svg>
+            <h3 id="outputTitle">执行日志</h3><span id="logMeta" class="section-meta"></span>
+            <button id="switchOutput" class="button small ghost" hidden>查看执行日志</button>
+          </div>
+          <div id="logNotices" class="log-notices" role="status"></div>
+          <div class="output-actions">
+            <span id="outputMode"></span>
+            <button id="switchActivity" class="button small" type="button" hidden>工具记录</button>
+            <button id="toggleOutput" class="button small" aria-controls="logContent" aria-expanded="false" hidden>展开全文</button>
+            <button id="copyOutput" class="button small" hidden><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span>复制全文</span></button>
+          </div>
+          <ol id="toolActivity" aria-label="工具调用，按开始时间正序" hidden></ol>
+          <pre id="logContent" aria-labelledby="outputTitle" class="code-block log-block placeholder">正在加载日志…</pre>
         </section>
 
         <details class="agent-raw" hidden id="agentRaw"><summary>查看原始通信记录</summary><pre class="code-block"></pre></details>
@@ -894,7 +1017,7 @@
           <ul id="artifactList" class="artifact-list"></ul>
         </section>
       </div>
-      <div class="drawer-footer"><button id="openReview" type="button" class="button primary wide" hidden>查看并确认</button><button id="rerunButton" class="button primary wide" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg><span>重跑节点</span></button></div>
+      <div class="drawer-footer"><button id="openReview" type="button" class="button primary wide" hidden>查看并确认</button><button id="recoverButton" class="button wide" type="button" hidden>预览恢复范围</button><button id="rerunButton" class="button primary wide" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg><span>重跑节点</span></button></div>
     </aside>
   </div>
 
@@ -1010,9 +1133,11 @@
   <script src="/scene.js"></script>
   <script src="/camera.js"></script>
   <script src="/board.js"></script>
+  <script src="/turns.js"></script>
   <script src="/issues.js"></script>
   <script src="/context.js"></script>
   <script src="/usage.js"></script>
+  <script src="/activity.js"></script>
   <script src="/delivery.js"></script>
   <script src="/recheck.js"></script>
   <script src="/review.js"></script>
@@ -1023,7 +1148,7 @@
       const API_ROOT = window.location.protocol === "file:" ? "http://127.0.0.1:3721" : "";
       const CURRENT_RUN = "__current__";
       const STATUS_LABELS = { unknown:"未见返回", resolved:"异常已解决", review:"待确认", blocked: "已阻塞", running: "运行中", failed: "失败", queued: "排队中", done: "执行完成", idle: "空闲" };
-      const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "验收通过", failed: "核验失败", skipped: "未验收" };
+      const VERIFICATION_LABELS = { rechecked:"已复验通过",  pending: "待核验", not_applicable: "只读讨论", not_requested: "未验收", artifacts_checked: "产物已核验", passed: "复验通过", failed: "核验失败", skipped: "未验收" };
       const SESSION_MODE_LABELS = { reused: "复用", new: "新建", rotated: "换新", fresh: "独立" };
       const SESSION_PROVIDERS = [
         { field: "deepseek_session", label: "DeepSeek", cli: "deepseek" },
@@ -1080,6 +1205,7 @@
         sessionDetail: null,
         selectedCanvasId: null,
         grouped: true,
+        showTurns: true,
         canvasBySession: new Map(),
         selectedNode: null,
         nodeRuns: [],
@@ -1089,6 +1215,9 @@
         runHistoryError: "",
         runOptionsSignature: "",
         logData: null,
+        outputRun: null,
+        outputExpanded: false,
+        showLog: false,
         pinPending: new Set(),
         rerunPending: null,
         gcPending: false,
@@ -1146,13 +1275,21 @@
         cwdContent: document.getElementById("cwdContent"),
         promptContent: document.getElementById("promptContent"),
         copyPromptButton: document.getElementById("copyPromptButton"),
+        switchActivity: document.getElementById("switchActivity"),
+        toolActivity: document.getElementById("toolActivity"),
         logContent: document.getElementById("logContent"),
         logMeta: document.getElementById("logMeta"),
         logNotices: document.getElementById("logNotices"),
+        outputTitle: document.getElementById("outputTitle"),
+        outputMode: document.getElementById("outputMode"),
+        switchOutput: document.getElementById("switchOutput"),
+        toggleOutput: document.getElementById("toggleOutput"),
+        copyOutput: document.getElementById("copyOutput"),
         artifactList: document.getElementById("artifactList"),
         artifactCount: document.getElementById("artifactCount"),
         artifactCheckBadge: document.getElementById("artifactCheckBadge"),
         artifactCheckDetail: document.getElementById("artifactCheckDetail"),
+        recoverButton: document.getElementById("recoverButton"),
         rerunButton: document.getElementById("rerunButton"),
         openReview: document.getElementById("openReview"),
         gcDialog: document.getElementById("gcDialog"),
@@ -1267,8 +1404,13 @@
       function verificationBadge(node) {
         const verification = normalizeVerification(node);
         const badge = element("span", `verification-badge ${verification}`, VERIFICATION_LABELS[verification]);
+        if (window.verifierIssue(node)) {
+          badge.textContent = "待复验";
+          badge.className = "verification-badge pending";
+        }
         badge.title = {
           pending: "等待核验",
+          not_applicable: "讨论任务无需代码验收",
           not_requested: "本次未请求验收",
           artifacts_checked: "产物已核验，尚无验收通过结果",
           rechecked: "原核验失败，已关联后续复验",
@@ -1367,7 +1509,7 @@
         let tone = status;
         if (status === "review") return {label:"待确认",text:node.workspace_mode === "integration" ? "复验通过，等待确认写回" : "等待人工确认",tone:"review"};
         if (status === "failed") {
-          label = "失败原因";
+          label = window.verifierIssue(node) ? "验收异常原因" : "失败原因";
           fallback = "执行失败，未记录具体原因。";
         } else if (status === "blocked") {
           label = "阻塞原因";
@@ -1609,7 +1751,9 @@
             if (state.serverStopped) break;
             await loadSessions({ silent: true });
             if (state.serverStopped) break;
-            if (state.selectedSessionId) {
+            if (!state.selectedSessionId && state.sessions.length) {
+              await selectSession(state.sessions[0].session_id);
+            } else if (state.selectedSessionId) {
               const loaded = await loadSessionDetail({ silent: true });
               if (loaded && state.selectedNode && state.selectedRunKey === CURRENT_RUN && !els.nodeDrawer.hidden && !state.serverStopped) {
                 await loadLogs({ silent: true });
@@ -1662,7 +1806,7 @@
         if (!state.sessions.length) {
           const message = element("div", "list-message");
           message.appendChild(icon("box"));
-          message.appendChild(element("div", "", state.initiator ? "当前发起方下暂无对话。" : "暂无对话。通过 CLI 或 MCP 创建画布后，对话会显示在这里。"));
+          message.appendChild(element("div", "", state.initiator ? "当前发起方下暂无对话。" : "暂无对话。可在 Codex 或 AGY 中发起对话，或通过 Mesh 创建画布。"));
           els.sessionList.replaceChildren(message);
           return;
         }
@@ -1689,17 +1833,23 @@
           if (sid === state.selectedSessionId) selectedStatus = statusRow;
 
           const stats = element("div", "session-stats");
-          const doneStat = element("span", "session-stat");
-          doneStat.appendChild(icon("check"));
-          doneStat.appendChild(element("span", "", `${Number(session.done_nodes) || 0}/${Number(session.total_nodes) || 0} 节点`));
-          const canvasStat = element("span", "session-stat");
-          canvasStat.title = "会话画布 · 包含 " + session.canvas_count + " 张原图";
-          canvasStat.appendChild(icon("layers"));
-          canvasStat.appendChild(element("span", "", `${session.canvas_count ? 1 : 0} 画布`));
-          stats.append(doneStat, canvasStat);
+          if (!session.canvas_count && Object.hasOwn(session, "controller_usage")) {
+            const total = session.controller_usage?.total_tokens;
+            stats.textContent = total ? total.toLocaleString("zh-CN") + " Token" : "暂无 Token 读数";
+            stats.title = "主控累计实报用量";
+          } else {
+            const doneStat = element("span", "session-stat");
+            doneStat.appendChild(icon("check"));
+            doneStat.appendChild(element("span", "", `${Number(session.done_nodes) || 0}/${Number(session.total_nodes) || 0} 节点`));
+            const canvasStat = element("span", "session-stat");
+            canvasStat.title = "会话画布 · 包含 " + session.canvas_count + " 张原图";
+            canvasStat.appendChild(icon("layers"));
+            canvasStat.appendChild(element("span", "", `${session.canvas_count ? 1 : 0} 画布`));
+            stats.append(doneStat, canvasStat);
+            stats.title = "会话内完成节点 / 原始节点总数，含主控记录。标记解决不增加完成数";
+          }
           const surface = element("div", "session-surface");
           surface.append(select, statusRow, stats);
-          stats.title = "会话内完成节点 / 原始节点总数，含主控记录。标记解决不增加完成数";
 
           const renameBtn = element("button", "icon-button rename-button");
           renameBtn.type = "button";
@@ -1840,6 +1990,7 @@
         state.selectedSessionId = sessionId;
         if (changed) {
           state.grouped = true;
+          state.showTurns = true;
           els.canvasTabs.parentElement.hidden = true;
           monitor.reset();
           state.sessionDetail = null;
@@ -1879,7 +2030,13 @@
         try {
           const detail = await api(`/api/sessions/${encodeURIComponent(sid)}`);
           if (requestId !== detailRequestSeq || state.selectedSessionId !== sid) return false;
+          const previous = state.sessionDetail;
           state.sessionDetail = detail;
+          if (usageDialog.open && previous && (
+              previous.canvases.length !== detail.canvases.length ||
+              JSON.stringify(previous.session.controller_usage) !== JSON.stringify(detail.session.controller_usage))) {
+            void showUsage(true);
+          }
           board.load(detail);
           const canvases = Array.isArray(detail.canvases) ? detail.canvases : [];
           const remembered = state.canvasBySession.get(sid);
@@ -2007,11 +2164,32 @@
       function renderCanvasSummary() {
         const session = state.sessions.find(s=>s.session_id === state.selectedSessionId);
         if (selectedStatus && session) issuePanel.row(selectedStatus, session, state.grouped ? null : state.selectedCanvasId);
+        if (state.grouped && state.sessionDetail?.timeline?.turns.length) {
+          const toggle = element("button", "board-action push", state.showTurns ? "查看任务依赖" : "返回对话轮次");
+          toggle.onclick = () => {
+            state.showTurns = !state.showTurns;
+            switchBoard(true);
+          };
+          if (state.showTurns) {
+            const count = state.sessionDetail.canvases.reduce((n,c) =>
+              n+projectDispatch(c,state.sessionDetail.session.initiator).tasks.length, 0);
+            els.canvasSummary.replaceChildren(element("strong","","会话画布"),
+              element("span","", count ? count+" 个派发任务" : "仅主控"),
+              element("span","","· 用量随本地记录更新"));
+            if (currentCanvas()) els.canvasSummary.append(toggle);
+          } else {
+            board.summary();
+            els.canvasSummary.append(toggle);
+          }
+          return;
+        }
         if (state.grouped && currentCanvas()) return board.summary();
         const canvas = currentCanvas();
         els.canvasSummary.replaceChildren();
         if (!canvas) {
-          els.canvasSummary.appendChild(element("span", "", state.sessionDetail ? "此对话暂无画布" : "等待选择对话"));
+          const solo = state.sessionDetail && Object.hasOwn(state.sessionDetail.session, "controller_usage");
+          const label = solo ? "仅主控 · 用量随本地记录更新" : state.sessionDetail ? "此对话暂无画布" : "等待选择对话";
+          els.canvasSummary.appendChild(element("span", "", label));
           return;
         }
         const nodes = canvas.nodes || [];
@@ -2107,7 +2285,10 @@
         badge.append(icon("box"),element("span","",name+" 主控"));
         const chip = statusChip(view.status);
         if (view.status === "idle") chip.textContent = view.tasks.length ? "等待执行" : "待派发";
-        if (["failed","blocked"].includes(view.status)) chip.textContent = "执行异常";
+        if (["failed","blocked"].includes(view.status)) {
+          const failed = view.tasks.filter(n=>["failed","blocked"].includes(n.status));
+          chip.textContent = failed.length && failed.every(n=>window.verifierIssue(n)) ? "验收异常" : "执行异常";
+        }
         chip.title = "画布任务整体状态";
         top.append(badge,chip);
         const goal = element("div","node-title",title);
@@ -2128,8 +2309,17 @@
       function renderGraph() {
         const canvas = currentCanvas();
         if (!state.sessionDetail) return;
+        if (state.grouped && state.showTurns && state.sessionDetail.timeline?.turns.length) {
+          state.renderedCanvasId = "@turns";
+          turnView.render(state.sessionDetail);
+          return;
+        }
         if (!canvas) {
           state.renderedCanvasId = null;
+          if (Object.hasOwn(state.sessionDetail.session, "controller_usage")) {
+            window.renderSoloUsage(els.graphViewport, state.sessionDetail.session);
+            return;
+          }
           els.graphViewport.replaceChildren(emptyState("暂无画布", "此对话还没有可展示的画布。", "layers"));
           return;
         }
@@ -2268,7 +2458,7 @@
         card.dataset.canvasId = cid;
         card.style.setProperty("--cli", cliColor(node.cli));
         card.setAttribute("aria-pressed", String(selected));
-        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${session ? `，${session.provider} ${sessionText}` : ""}${usage ? `，本轮 ${usage.label}` : ""}`);
+        card.setAttribute("aria-label", `查看节点 ${node.label || node.node_id}，状态 ${agent?.label || window.verdictLabel(node) || STATUS_LABELS[status]}${verification ? "，"+verification : ""}，第 ${attemptNumber(node)} 次执行${session ? `，${session.provider} ${sessionText}` : ""}${usage ? `，本轮 ${usage.label}` : ""}`);
 
         const top = element("div", "node-topline");
         const badge = element("span", "cli-badge");
@@ -2276,6 +2466,7 @@
         setCliBadge(badge, node.cli);
         const chip = statusChip(status);
         if (agent) chip.textContent = agent.label;
+        else if (window.verdictLabel(node)) chip.textContent = window.verdictLabel(node);
         if (node.resolution?.resolved && ["failed","blocked"].includes(status)) {
           chip.className = "status-chip resolved";
           chip.textContent += " · 已解决";
@@ -2291,7 +2482,8 @@
         const lastLine = [...tail].reverse().find(line => line.trim() && !/^(?:\[cli-mesh\]|To resume this session:)/i.test(line.trim())) || "暂无日志输出";
         const preview = element("div", `node-log-preview${reason ? ` reason ${reason.tone}` : ""}`);
         preview.appendChild(icon(reason ? "alert" : "terminal"));
-        const previewText = node.recheck?.reason || agent?.summary || (reason ? reason.text : (node.handoff?.summary || lastLine || "（空行）"));
+        const shortLine = node.cli === "deepseek" ? window.deepseekPreview(lastLine) : lastLine;
+        const previewText = node.recheck?.reason || agent?.summary || (reason ? reason.text : (node.handoff?.summary || shortLine || "（空行）"));
         const previewSpan = element("span", "", previewText);
         previewSpan.title = previewText;
         preview.appendChild(previewSpan);
@@ -2302,7 +2494,7 @@
         else if (node.cli?.toLowerCase() === "shell" && node.exit_code != null) {
           meta.appendChild(element("span", "node-attempt", "退出码 " + node.exit_code));
         }
-        meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : node.fallback_from ? "Kimi 接手" : `第 ${attemptNumber(node)} 次`));
+        meta.appendChild(element("span", "node-attempt", agent ? "由主控派发" : node.fallback_from ? `第${attemptNumber(node)-1}次 DeepSeek → 第${attemptNumber(node)}次 Kimi` : `第 ${attemptNumber(node)} 次`));
         if (maxRetries(node)) meta.appendChild(element("span", "node-retry", `重试 ${retryIndex(node)}/${maxRetries(node)}`));
         card.appendChild(meta);
         if (session) {
@@ -2348,7 +2540,7 @@
         if (!node || !state.selectedSessionId) return;
         state.selectedCanvasId = cid;
         state.canvasBySession.set(state.selectedSessionId, cid);
-        if (state.grouped) board.reveal(cid, nodeId);
+        if (state.grouped) (state.renderedCanvasId === "@turns" ? turnView : board).reveal(cid, nodeId);
         runsRequestSeq += 1;
         logsRequestSeq += 1;
         state.selectedNode = { sessionId: state.selectedSessionId, canvasId: canvas.canvas_id, nodeId };
@@ -2358,7 +2550,7 @@
         state.runHistoryLoaded = false;
         state.runHistoryError = "";
         state.runOptionsSignature = "";
-        state.logData = null;
+        resetOutput(node);
         els.nodeDrawer.hidden = false;
         els.nodeDrawer.querySelector(".drawer-body").scrollTop = 0;
         document.getElementById("agentRaw").open = false;
@@ -2373,10 +2565,6 @@
           });
         });
         renderDrawer(node);
-        els.logContent.textContent = "正在加载完整日志…";
-        els.logContent.classList.add("placeholder");
-        els.logContent.scrollTop = 0;
-        els.logMeta.textContent = "";
         void loadRuns();
         void loadLogs();
       }
@@ -2403,11 +2591,11 @@
 
       function renderRunHistory() {
         const entries = runHistoryEntries();
-        const signature = JSON.stringify([selectedNodeKey(), entries.map(({ key, run }) => [key, attemptNumber(run), run.run_id || "", run.status || "", run.started_at || ""])]);
+        const signature = JSON.stringify([selectedNodeKey(), entries.map(({ key, run }) => [key, attemptNumber(run), run.run_id || "", run.status || "", window.verdictLabel(run), run.started_at || ""])]);
         if (signature !== state.runOptionsSignature) {
           const fragment = document.createDocumentFragment();
           entries.forEach(({ key, run }, index) => {
-            const option = element("option", "", `${index === 0 ? "当前轮" : "历史"} · 第 ${attemptNumber(run)} 次 · ${displayCliName(run.cli)} · ${STATUS_LABELS[normalizeStatus(run.status)]}${run.run_id ? "" : " · 无 Run ID"}`);
+            const option = element("option", "", `${index === 0 ? "当前轮" : "历史"} · 第 ${attemptNumber(run)} 次 · ${displayCliName(run.cli)} · ${window.verdictLabel(run) || STATUS_LABELS[normalizeStatus(run.status)]}${run.run_id ? "" : " · 无 Run ID"}`);
             option.value = key;
             option.title = `${run.run_id || "旧数据未记录 Run ID"} · ${fullTime(run.started_at)}`;
             fragment.appendChild(option);
@@ -2418,6 +2606,10 @@
         els.runHistorySelect.value = state.selectedRunKey;
         els.runHistoryMeta.textContent = `${entries.length} 轮`;
         const notes = [];
+        if (entries[0]?.run.fallback_from && entries.length > 1) {
+          notes.push(entries.slice(0,2).reverse().map(({run}) =>
+            `第${attemptNumber(run)}次 ${displayCliName(run.cli)} ${window.verdictLabel(run) || STATUS_LABELS[normalizeStatus(run.status)]}`).join(" → "));
+        }
         if (state.selectedRunKey !== CURRENT_RUN) notes.push("正在查看历史记录。切换到当前轮后可重跑。");
         if (state.runHistoryError) notes.push(state.runHistoryError);
         else if (!state.runHistoryLoaded) notes.push("正在读取历史轮次…");
@@ -2471,21 +2663,19 @@
         logsRequestSeq += 1;
         state.selectedRunKey = key;
         state.selectedRunSnapshot = key === CURRENT_RUN ? null : entry.run;
-        state.logData = null;
+        resetOutput(viewedNode());
         renderDrawer(viewedNode());
-        els.logContent.textContent = "正在加载完整日志…";
-        els.logContent.classList.add("placeholder");
-        els.logContent.scrollTop = 0;
-        els.logMeta.textContent = "";
         void loadLogs();
       }
 
       function verificationDetail(node) {
         const verification = normalizeVerification(node);
+        if (window.verifierIssue(node)) return "本次复验无效。核查异常后，用新的只读命令验证已有成果。";
         const hasExitCode = node.verify_exit_code !== null && node.verify_exit_code !== undefined;
         const exitCode = hasExitCode ? `（退出码 ${node.verify_exit_code}）` : "";
         return {
           pending: "等待产物核验与验收结果。",
+          not_applicable: "讨论正文由主控核对，无需代码验收。",
           not_requested: "本次未请求验收。",
           artifacts_checked: "产物已核验，尚无验收通过结果。",
           rechecked: "已由后续任务复验。原失败记录和日志保留，未重跑此节点。",
@@ -2514,8 +2704,6 @@
         els.commandContent.closest("section").hidden = native;
         els.artifactCount.closest("section").hidden = native && !node.artifacts?.length;
         els.promptContent.closest("section").querySelector("h3").textContent = native ? "任务说明" : "完整输入提示词";
-        els.logContent.closest("section").querySelector("h3").textContent = native
-          ? (node.status === "done" ? "子代理返回结果" : "子代理消息") : "完整输出日志";
         els.promptContent.textContent = agent?.prompt || node.prompt || "（空提示词）";
         els.promptContent.classList.toggle("placeholder", !node.prompt || Boolean(agent?.opaque));
         els.copyPromptButton.hidden = !node.prompt || Boolean(agent?.opaque);
@@ -2538,6 +2726,7 @@
         const agent = agentView(node);
         const chip = statusChip(node.status);
         if (agent) chip.textContent = agent.label;
+        else if (window.verdictLabel(node)) chip.textContent = window.verdictLabel(node);
         els.drawerStatus.replaceChildren(chip);
         els.drawerNodeTitle.textContent = node.label || node.node_id;
         els.drawerNodeId.textContent = `${node.session_id || state.selectedSessionId} / ${node.canvas_id || state.selectedCanvasId} / ${node.node_id}`;
@@ -2585,7 +2774,7 @@
         els.cwdContent.textContent = node.cwd ? `工作目录：${node.workspace?.path || node.cwd}` : "";
         renderAgentDetails(node, agent);
         renderArtifacts(Array.isArray(node.artifacts) ? node.artifacts : [], node.artifact_check || null);
-        renderLogNotices({ log_truncated: node.log_truncated, log_pruned: node.log_pruned }, state.selectedRunKey !== CURRENT_RUN && !node.run_id);
+        renderOutput(node);
         renderRunHistory();
         renderRerunButton(node);
       }
@@ -2598,6 +2787,9 @@
         const status = isCurrent ? (current?.status || node.status) : node.status;
         const disabled = status === "review" || !isCurrent || pending || status === "queued" || status === "running";
         const text = !isCurrent ? "仅当前轮可重跑" : (pending ? "正在提交…" : (status === "queued" ? "节点排队中" : (status === "running" ? "节点运行中" : "重跑节点")));
+        els.recoverButton.hidden = !isCurrent || Boolean(window.verifierIssue(node)) || status !== "failed" || !node.run_id ||
+          node.exit_code == null || Boolean(node.decision || node.resolution?.resolved);
+        els.recoverButton.disabled = disabled;
         els.rerunButton.disabled = disabled;
         els.rerunButton.title = !isCurrent ? "切换到当前轮后可重跑" : (status === "queued" || status === "running" ? "排队或运行中的节点不能重跑" : "重跑当前节点");
         els.rerunButton.replaceChildren(icon(pending ? "refresh" : "play"), element("span", "", text));
@@ -2649,12 +2841,97 @@
         els.artifactList.replaceChildren(fragment);
       }
 
-      function renderLogNotices(data, legacyHistory = false) {
+      function resetOutput(node) {
+        state.outputRun = node.run_id;
+        state.activityChoice = null;
+        state.activitySource = null;
+        els.toolActivity.scrollTop = 0;
+        state.logData = null;
+        state.showLog = false;
+        state.outputExpanded = false;
+        els.logContent.scrollTop = 0;
+      }
+
+      function renderOutput(node, resetScroll = false) {
+        if (state.outputRun !== node.run_id) resetOutput(node);
+        const data = state.logData;
+        const view = window.nodeOutput(node, data, state.showLog, state.outputExpanded);
+        const agent = agentView(node);
+        // Only trusted native records may create Kimi rows. The text log can
+        // contain arbitrary tool output, including strings shaped like events.
+        const source = data?.activity_log || (node.cli === "deepseek" ? view.source : "");
+        const eligible = !view.body && Boolean(source);
+        const panel = els.toolActivity;
+        const refresh = eligible && (state.activitySource !== source || state.activityLive !== view.live);
+        const followTools = refresh && (state.activitySource === null ||
+          panel.scrollHeight - panel.scrollTop - panel.clientHeight <= 40);
+        if (refresh) {
+          state.activitySource = source;
+          state.activityLive = view.live;
+          const activity = window.parseToolActivity(source, view.live, node.cli);
+          panel.setAttribute("aria-label", (node.cli === "kimi" ? "Kimi" : "DeepSeek") + " 工具调用，按开始时间正序");
+          state.hasActivity = Boolean(activity.rows.length || activity.legacy.size);
+          window.drawToolActivity(els.toolActivity, activity, view.live);
+        }
+        const available = Boolean(eligible && state.hasActivity);
+        const timeline = available && (state.activityChoice ?? !state.showLog);
+        els.switchActivity.hidden = !available;
+        els.switchActivity.textContent = timeline ? "查看执行日志" : "工具记录";
+        const opening = panel.hidden;
+        panel.hidden = !timeline;
+        if (timeline && (followTools || opening)) panel.scrollTop = panel.scrollHeight;
+        els.logContent.hidden = timeline;
+        const title = timeline ? "工具记录" : view.body ? "讨论正文" : agent
+          ? (node.status === "done" ? "子代理返回结果" : "子代理消息") : "执行日志";
+        const changed = els.outputTitle.textContent !== title;
+        els.outputTitle.textContent = title;
+        els.switchOutput.hidden = !view.hasAnswer;
+        els.switchOutput.textContent = view.body ? "查看执行日志" : "查看讨论正文";
+        els.logMeta.textContent = view.body
+          ? Array.from(view.source).length.toLocaleString("zh-CN") + " 个字符"
+          : data && !data.error ? `${formatBytes(data.log_bytes)} · ${data.lines?.length ?? view.source.split(/\r?\n/).length} 行` : "";
+
+        if (timeline) els.logMeta.textContent = data?.activity_log ? "原生记录 · 按时间顺序" : "按时间顺序";
         const fragment = document.createDocumentFragment();
-        if (legacyHistory) fragment.appendChild(element("div", "notice pruned", "此历史快照未记录 Run ID，日志来自节点默认记录，可能不是该轮输出。"));
-        if (data.log_truncated) fragment.appendChild(element("div", "notice", "原始输出超过 2 MB，服务端已自动截断；当前日志保留前 200 行与最近 800 行。"));
-        if (data.log_pruned) fragment.appendChild(element("div", "notice pruned", "该节点日志已被回收清理，历史输出不可用。"));
+        if (!view.body && state.selectedRunKey !== CURRENT_RUN && !node.run_id) {
+          fragment.appendChild(element("div", "notice pruned", "此历史快照未记录 Run ID，日志来自节点默认记录，可能不是该轮输出。"));
+        }
+        for (const message of view.notices) fragment.appendChild(element("div", "notice", message));
         els.logNotices.replaceChildren(fragment);
+        els.outputMode.textContent = !view.source ? "" : view.preview
+          ? `预览 · ${view.live ? "末" : "前"} ${view.limit} 字`
+          : view.partial ? "已保留内容" : view.live ? "当前输出" : "全文";
+        if (timeline) els.outputMode.textContent = node.cli === "kimi" ? "悬停查看工具和耗时" : "悬停查看耗时和原始摘要";
+        els.toggleOutput.hidden = timeline || !view.long;
+        els.toggleOutput.setAttribute("aria-expanded", String(view.long && !view.preview));
+        els.toggleOutput.textContent = !view.preview ? "收起" : view.partial ? "展开已保留内容" : view.live ? "展开当前输出" : "展开全文";
+        els.copyOutput.hidden = timeline || !view.source;
+        els.copyOutput.querySelector("span").textContent = view.partial ? "复制已保留内容" : view.live ? "复制当前输出" : "复制全文";
+
+        const block = els.logContent;
+        if (view.preview && !view.live) block.dataset.preview = "预览结束，点击上方「" + els.toggleOutput.textContent + "」继续阅读";
+        else delete block.dataset.preview;
+        const placeholder = !data ? "正在加载日志…" : data.error || (agent
+          ? (view.live ? "等待子代理返回" : "未记录返回内容") : "暂无日志输出");
+        const value = view.visible || placeholder;
+        const follow = view.live && !agent && (view.preview || block.scrollHeight - block.scrollTop - block.clientHeight <= 40);
+        if (block.textContent !== value) block.textContent = value;
+        block.classList.toggle("placeholder", !view.source);
+        if (follow) block.scrollTop = block.scrollHeight;
+        else if (changed || resetScroll) block.scrollTop = 0;
+      }
+
+      async function copyOutput() {
+        const node = viewedNode();
+        if (!node) return;
+        const view = window.nodeOutput(node, state.logData, state.showLog, true);
+        if (!view.source) return;
+        try {
+          await copyText(view.source);
+          toast(view.partial ? "已复制保留的内容，原记录不完整" : view.live ? "已复制当前输出" : "已复制全文");
+        } catch (error) {
+          toast(`复制失败：${error.message}`, "error");
+        }
       }
 
       async function loadLogs({ silent = false } = {}) {
@@ -2669,32 +2946,20 @@
           && selectedNodeKey() === selectionKey
           && state.selectedRunKey === runKey
           && String(viewedNode()?.run_id || "").trim() === runId;
-        const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+        let query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+        if (runId && node.cli === "deepseek") query += "&activity=1";
+        if (runId && node.cli === "kimi") query += "&activity=kimi";
         try {
           const data = await api(`/api/nodes/${encodedPath(selection.sessionId, selection.canvasId, selection.nodeId)}/logs${query}`);
           if (!stillSelected()) return false;
-          const hadLogs = Boolean(state.logData);
-          const previousTop = els.logContent.scrollTop;
-          const nearBottom = els.logContent.scrollHeight - els.logContent.scrollTop - els.logContent.clientHeight <= 40;
           state.logData = data;
-          const log = typeof data.log === "string" ? data.log : (Array.isArray(data.lines) ? data.lines.join("\n") : "");
-          const node = viewedNode();
-          const agent = node && agentView(node);
-          els.logContent.textContent = log || (agent ? (node.status === "running" ? "等待子代理返回" : "未记录返回内容") : "暂无日志输出");
-          els.logContent.classList.toggle("placeholder", !log);
-          const lineCount = Array.isArray(data.lines) ? data.lines.length : (log ? log.split(/\r?\n/).length : 0);
-          els.logMeta.textContent = `${formatBytes(data.log_bytes)} · ${lineCount} 行`;
-          renderLogNotices(data, runKey !== CURRENT_RUN && !runId);
-          if (agent) els.logContent.scrollTop = hadLogs ? previousTop : 0;
-          else if (!hadLogs || nearBottom) els.logContent.scrollTop = els.logContent.scrollHeight;
-          else els.logContent.scrollTop = previousTop;
+          renderOutput(viewedNode());
           return true;
         } catch (error) {
           if (!stillSelected()) return false;
           if (!silent || !state.logData) {
-            els.logContent.textContent = `日志加载失败：${error.message}`;
-            els.logContent.classList.add("placeholder");
-            els.logMeta.textContent = "加载失败";
+            state.logData = {error: `日志加载失败：${error.message}`};
+            renderOutput(viewedNode());
           }
           return false;
         }
@@ -2732,12 +2997,45 @@
         if (!copied) throw new Error("浏览器未允许访问剪贴板");
       }
 
+      async function recoverSelectedNode() {
+        const node = findSelectedNode();
+        if (!node || els.recoverButton.hidden || els.recoverButton.disabled || state.rerunPending) return;
+        const selection = { ...state.selectedNode };
+        const key = selectedNodeKey(selection);
+        const path = `/api/nodes/${encodedPath(selection.sessionId, selection.canvasId, selection.nodeId)}/recover`;
+        const params = {run_id: node.run_id};
+        if (node.timed_out && node.idle_timeout === 360 && ["deepseek", "codex"].includes(node.cli)) {
+          params.idle_timeout = 480;
+        }
+        const request = data => api(path, {method: "POST", headers: {"X-CLI-Mesh-Review": "1"},
+          body: JSON.stringify({...params, ...data})});
+        state.rerunPending = key;
+        renderRerunButton(node);
+        try {
+          const preview = await request({action: "preview"});
+          if (selectedNodeKey() !== key || state.selectedRunKey !== CURRENT_RUN) return;
+          const lines = preview.nodes.map(n => `[${n.cli}] ${n.label} (${n.node_id})`);
+          const change = params.idle_timeout ? "首项空闲上限从 6 分钟调至 8 分钟。\n" : "";
+          if (!window.confirm(`重跑失败节点并恢复 ${lines.length - 1} 个阻塞下游？\n${change}\n${lines.join("\n")}\n\n请核对是否已有替代任务。重新执行可能修改文件或产生费用。`)) return;
+          const result = await request({action: "confirm", fingerprint: preview.fingerprint});
+          toast(`已按依赖提交 ${result.node_ids.length} 项任务`);
+          await refreshAll();
+        } catch (error) {
+          toast(`恢复失败：${error.message}`, "error");
+        } finally {
+          if (state.rerunPending === key) state.rerunPending = null;
+          const current = viewedNode();
+          if (current) renderRerunButton(current);
+        }
+      }
+
       async function rerunSelectedNode() {
         const node = findSelectedNode();
         if (!node || els.rerunButton.hidden || !state.selectedNode || state.selectedRunKey !== CURRENT_RUN || node.status === "queued" || node.status === "running") return;
         const selection = { ...state.selectedNode };
         const selectionKey = selectedNodeKey(selection);
         if (state.rerunPending === selectionKey) return;
+        if (window.verifierIssue(node) && !window.confirm("重跑会再次执行原任务和原验收命令，可能重复修改文件并消耗额度。仍要重跑吗？")) return;
         state.rerunPending = selectionKey;
         renderRerunButton(node);
         try {
@@ -2933,12 +3231,12 @@
       const usageButton = document.getElementById("usageButton");
       const usageDialog = document.getElementById("usageDialog");
       let usageSeq = 0;
-      async function showUsage() {
+      async function showUsage(silent = false) {
         const sid = state.selectedSessionId;
         if (!sid) return;
         const seq = ++usageSeq;
         const body = document.getElementById("usageBody");
-        body.replaceChildren(element("p", "", "正在读取当前对话用量…"));
+        if (!silent) body.replaceChildren(element("p", "", "正在读取当前对话用量…"));
         if (!usageDialog.open) usageDialog.showModal();
         try {
           const data = await api("/api/sessions/" + encodeURIComponent(sid) + "/usage");
@@ -2948,7 +3246,7 @@
           if (usageSeq === seq) body.replaceChildren(element("p", "", e.message));
         }
       }
-      usageButton.onclick = document.getElementById("refreshUsage").onclick = showUsage;
+      usageButton.onclick = document.getElementById("refreshUsage").onclick = () => showUsage();
       document.getElementById("closeUsage").onclick = () => usageDialog.close();
 
       async function loadAdapters() {
@@ -2977,8 +3275,30 @@
         document.getElementById("closeDrawerButton").addEventListener("click", closeDrawer);
         els.drawerBackdrop.addEventListener("click", closeDrawer);
         els.copyPromptButton.addEventListener("click", () => { void copyPrompt(); });
+        document.getElementById("delivery").addEventListener("click", event => {
+          if (!event.target.closest('button[aria-controls="logContent"]')) return;
+          state.showLog = false;
+          renderOutput(viewedNode(), true);
+          els.outputTitle.closest("section").scrollIntoView({block: "start"});
+          (els.toggleOutput.hidden ? els.copyOutput : els.toggleOutput).focus({preventScroll: true});
+        });
+        els.switchActivity.addEventListener("click", () => {
+          state.activityChoice = els.toolActivity.hidden;
+          renderOutput(viewedNode(), true);
+        });
+        els.switchOutput.addEventListener("click", () => {
+          state.showLog = !state.showLog;
+          state.outputExpanded = false;
+          renderOutput(viewedNode(), true);
+        });
+        els.toggleOutput.addEventListener("click", () => {
+          state.outputExpanded = !state.outputExpanded;
+          renderOutput(viewedNode(), true);
+        });
+        els.copyOutput.addEventListener("click", () => { void copyOutput(); });
         els.runHistorySelect.addEventListener("change", selectRun);
-        els.rerunButton.addEventListener("click", () => { void rerunSelectedNode(); });
+        els.recoverButton.addEventListener("click", () => { void recoverSelectedNode(); });
+      els.rerunButton.addEventListener("click", () => { void rerunSelectedNode(); });
         els.renameSessionButton.addEventListener("click", () => {
           const session = state.sessionDetail?.session;
           if (session?.session_id) openRenameDialog(session.session_id, session.title || session.session_id);
@@ -3053,8 +3373,10 @@
         window.setTimeout(() => { if (currentCanvas()) renderGraph(); }, 220);
       }
 
-      const board = initBoard({element,icon,chip:statusChip,displayCli:displayCliName,card:createNodeCard,
-        openNode:selectNode,showSource:cid=>switchBoard(false,cid),render:renderGraph});
+      const boardOptions = {element,icon,chip:statusChip,displayCli:displayCliName,card:createNodeCard,
+        openNode:selectNode,showSource:cid=>switchBoard(false,cid),render:renderGraph};
+      const turnView = initTurns(boardOptions,formatDuration);
+      const board = initBoard(boardOptions);
       const issuePanel = window.initIssues({api, element, statusChip, fullTime, toast, refresh:refreshAll, show:async item=>{
         await selectSession(item.session_id);
         if (state.sessionDetail?.session?.session_id !== item.session_id) throw new Error("对话已变更，请刷新后重试");

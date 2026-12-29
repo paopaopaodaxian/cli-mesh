@@ -38,13 +38,16 @@ def _stamp(stream, size=None):
     return [st.st_dev, st.st_ino, size, hashlib.sha256(stream.read(min(size,512))).hexdigest()]
 
 
-def _records(stream, start, end):
+def _records(stream, start, end, *, answer=False):
+    tags = (b"usage.record", b"turn.prompt", b"token_counting.measured")
+    if answer:
+        tags += (b"context.append_loop_event",)
     stream.seek(start)
     while stream.tell() < end:
         line = stream.readline(end-stream.tell())
         if not line or not line.endswith(b"\n"):
             break
-        if not any(t in line for t in (b'usage.record', b'turn.prompt', b'token_counting.measured')):
+        if not any(t in line for t in tags):
             continue
         try:
             rec = json.loads(line)
@@ -61,16 +64,28 @@ def _kimi(sid, cwd, base=None, meter=None):
     inputs = outputs = cached = context = 0
     models = set()
     prompts = []
+    parts, answer = [], ""
     prior = meter.start if meter else None
     with wire.open("rb") as f:
         if prior and _stamp(f, prior[2]) != prior:
             return None
         stamp = _stamp(f)
-        for rec in _records(f, prior[2] if prior else 0, stamp[2]):
+        for rec in _records(f, prior[2] if prior else 0, stamp[2], answer=meter and meter.strict):
             if rec.get("type") == "token_counting.measured":
                 context = count(rec.get("tokens"))
             if rec.get("type") == "turn.prompt":
                 prompts.append(rec)
+            if meter and meter.strict and rec.get("type") == "context.append_loop_event":
+                event = rec.get("event") or {}
+                if isinstance(event, dict):
+                    part = event.get("part") or {}
+                    if event.get("type") == "step.begin":
+                        parts, answer = [], ""
+                    elif (event.get("type") == "content.part" and isinstance(part, dict)
+                          and part.get("type") == "text" and isinstance(part.get("text"), str)):
+                        parts.append(part["text"])
+                    elif event.get("type") == "step.end" and event.get("finishReason") == "end_turn":
+                        answer = "".join(parts)
             u = rec.get("usage")
             if rec.get("type") != "usage.record" or not isinstance(u, dict):
                 continue
@@ -90,6 +105,7 @@ def _kimi(sid, cwd, base=None, meter=None):
         if turn.get("input") != [{"type": "text", "text": meter.prompt}]:
             return None
     if meter:
+        meter.answer = answer
         meter.end = stamp
         meter.context = context
     inputs += cached
@@ -110,6 +126,7 @@ class Meter:
         self.cli = cli
         self.input_bytes = len(prompt.encode())
         self.output_bytes = 0
+        self.answer = ""
         self.sid = ""
 
     def resume(self, sid, cwd):
@@ -125,6 +142,14 @@ class Meter:
         return False
 
     def observe(self, line):
+        # Local timing/status text is not generated output. Keep the old
+        # per-call estimate when native step usage is unavailable.
+        if self.cli == "deepseek" and line.startswith("[DeepSeek] "):
+            event = re.match(r"^\[DeepSeek\] \d\d:\d\d:\d\d #\d+ ([\w.:-]+) (调用|成功|失败|未知) (\d+ms|-)", line)
+            if event:
+                if event[3] != "-":
+                    return
+                line = "[DeepSeek] " + event[1]
         self.output_bytes += len(line.encode()) + 1
         if self.cli == "kimi" and "session_" in line:
             match = re.search(r'(?:kimi -r |"session_id"\s*:\s*")(session_[0-9a-f-]{36})', line)
@@ -203,6 +228,7 @@ def report(sid, cid=None):
     data = rollup.aggregate(detail["session"].get("initiator"), runs)
     if not cid:
         from . import context
+        data["controller_only"] = not detail["canvases"] and "controller_usage" in detail["session"]
         data["controller_usage"] = native_usage.for_session(sid)
         data["context"] = context.report(sid, detail)
     return data

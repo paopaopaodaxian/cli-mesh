@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from core import history, runner, scheduler, store
+from core import history, mcp_server, recovery, runner, scheduler, store
 
 
 TERMINAL_STATUSES = {"done", "failed", "blocked"}
@@ -120,6 +120,59 @@ class SchedulerTests(unittest.TestCase):
 
     def _run_log(self, node_id: str, run_id: str) -> str:
         return history.read_logs(self.sid, self.cid, node_id, run_id)["log"]
+
+    def test_recover_only_unstarted_dependency_chain(self):
+        self._run("ready", "echo once >> ready")
+        root = self._run("gate", "test -f allow", idle_timeout=360)
+        self._run("other", "exit 1")
+        self._run("left", "echo L > left", parent_ids=["gate", "ready"])
+        self._run("right", "echo R > right", parent_ids=["gate"])
+        self._run("merge", "cat left right > merged", parent_ids=["left", "right"])
+        self._run("unrelated", "exit 9", parent_ids=["other", "gate"])
+        self._run("resolved", "exit 8", parent_ids=["gate"])
+        store.update_node(self.sid, self.cid, "resolved", resolution={"resolved": True})
+        req = dict(session_id=self.sid, canvas_id=self.cid, node_id="gate",
+                   action="preview", run_id=root["run_id"], idle_timeout=480)
+        preview = mcp_server._handle_tool_call("recover_tasks", req)
+        ids = [row["node_id"] for row in preview["nodes"]]
+        self.assertEqual(ids, ["gate", "left", "right", "merge"])
+        self.assertEqual(store.get_node(self.sid, self.cid, "gate")["attempt"], 1)
+        req.update(action="confirm", fingerprint=preview["fingerprint"])
+        with self.assertRaises(ValueError):
+            mcp_server._handle_tool_call("recover_tasks", dict(req, idle_timeout=1))
+        (self.workdir / "allow").touch()
+        self._async_node_ids.extend(ids)
+        submitted = mcp_server._handle_tool_call("recover_tasks", req)
+        self.assertEqual(submitted["node_ids"], ids)
+        with self.assertRaises(ValueError):
+            mcp_server._handle_tool_call("recover_tasks", req)
+        self.assertEqual(self._wait_terminal("merge")["status"], "done")
+        self.assertEqual((self.workdir / "merged").read_text(), "L\nR\n")
+        self.assertEqual((self.workdir / "ready").read_text(), "once\n")
+        self.assertEqual(store.get_node(self.sid, self.cid, "gate")["idle_timeout"], 480)
+        for nid in ids:
+            self._history(nid, [2, 1])
+        for nid in ["unrelated", "other", "resolved"]:
+            self.assertEqual(store.get_node(self.sid, self.cid, nid)["attempt"], 1)
+
+    def test_recovery_refuses_replaced_outputs(self):
+        root = self._run("gate", "exit 1")
+        self._run("child", "echo retry > output", parent_ids=["gate"], artifacts=["output"])
+        self._run("replacement", "echo fixed > output", artifacts=["./output"])
+        with self.assertRaisesRegex(ValueError, "replacement"):
+            recovery.process(self.sid, self.cid, "gate", dict(action="preview", run_id=root["run_id"]))
+        self.assertEqual((self.workdir / "output").read_text(), "fixed\n")
+
+    def test_recovery_rejects_changed_plan_before_launch(self):
+        root = self._run("gate", "echo ok", verify_cmd="exit 1")
+        self._run("child", "echo unsafe", parent_ids=["gate"])
+        req = dict(action="preview", run_id=root["run_id"])
+        plan = recovery.process(self.sid, self.cid, "gate", req)
+        store.update_node(self.sid, self.cid, "child", resolution={"resolved": True})
+        with self.assertRaises(ValueError):
+            recovery.process(self.sid, self.cid, "gate",
+                             dict(req, action="confirm", fingerprint=plan["fingerprint"]))
+        self.assertEqual(store.get_node(self.sid, self.cid, "gate")["attempt"], 1)
 
     def test_two_parents_run_in_parallel_and_child_waits_for_both(self) -> None:
         release = self.workdir / "release"

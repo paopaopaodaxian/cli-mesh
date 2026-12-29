@@ -10,14 +10,14 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import control, kimi_sessions, runner, store
+from . import control, delivery, kimi_sessions, runner, store
 
 _CORE_DIR = Path(__file__).resolve().parent
 _WATCHED_CORE_FILES: Dict[str, Path] = {
     "store": _CORE_DIR / "store.py",
     "runner": _CORE_DIR / "runner.py",
     **{name: _CORE_DIR / (name + ".py") for name in
-       ("brief", "shell_preview", "task_events", "handoff", "control", "execution", "scheduler", "batch", "deepseek", "deepseek_sessions", "context", "rollup", "mcp_server")},
+       ("delivery", "codex_stream", "change_evidence", "usage", "native_usage", "brief", "shell_preview", "task_events", "handoff", "control", "execution", "scheduler", "recovery", "checks", "recheck", "issues", "batch", "deepseek", "deepseek_sessions", "context", "rollup", "mcp_server")},
 }
 
 
@@ -31,6 +31,12 @@ def _snapshot_core_mtimes() -> Dict[str, int]:
     return snap
 
 
+# A running pre-upgrade dispatcher reloads this module last. Refresh newly
+# watched imports before it serves that very first call with mixed versions.
+for _added in _WATCHED_CORE_FILES.keys() - globals().get("_CORE_MTIMES", _WATCHED_CORE_FILES).keys():
+    if _added != "mcp_server" and (_module := sys.modules.get(f"{__package__}.{_added}")):
+        importlib.reload(_module)
+
 _CORE_MTIMES: Dict[str, int] = _snapshot_core_mtimes()
 
 
@@ -42,7 +48,7 @@ def _maybe_reload_core() -> bool:
         return False
     store = importlib.reload(store)
     runner = importlib.reload(runner)
-    for name in ("brief", "shell_preview", "task_events", "handoff", "control", "deepseek", "deepseek_sessions", "context", "rollup", "execution", "scheduler", "batch", "mcp_server"):
+    for name in ("delivery", "codex_stream", "change_evidence", "usage", "native_usage", "brief", "shell_preview", "task_events", "handoff", "control", "deepseek", "deepseek_sessions", "context", "rollup", "execution", "scheduler", "recovery", "checks", "recheck", "issues", "batch", "mcp_server"):
         module = sys.modules.get(f"{__package__}.{name}")
         if module and current[name] != _CORE_MTIMES.get(name):
             importlib.reload(module)
@@ -51,7 +57,7 @@ def _maybe_reload_core() -> bool:
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.12.0",
+    "version": "0.13.0",
 }
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -72,17 +78,19 @@ TOOLS: List[Dict[str, Any]] = [
     _tool("create_canvas", "Codex/AGY 传对话 UUID、initiator，默认复用 main。后续用返回的 session_id。",
           "", "session_id initiator title canvas_name canvas_id root_label root_prompt root_node_id"),
     _tool("dispatch_cli", "默认 cli=auto，普通任务先 DeepSeek，失败由 Kimi 接手一次；cli=deepseek 可固定 DeepSeek。auto 仅对 git status --short 和 git diff --stat 走 Shell。显式 shell 简单 rg/grep/git grep/ls 直接看 shell_preview。"
-          "同一目标的定位、修改、自测合为一次，可传 steps。声明 artifacts 和 verify_cmd。跨文件联测同批加依赖节点。多项用 dispatch_batch，派完调一次 wait_for_tasks，勿定时查询。DeepSeek 优先复用空闲会话，不够时新开。连续任务可用 deepseek_lane/kimi_lane 选线，deepseek_fresh/kimi_fresh 独立执行。"
+          "方案评审用 task_type=discussion 只读返回正文。改动用 code/document/bugfix/prototype，传 risk_level=low/medium/high，按风险独立终验。"
+          "同一目标的定位、修改、自测合为一次，可传 steps。声明 artifacts。verify_cmd 只读，生成文件放在执行阶段。跨文件联测同批加依赖节点。多项用 dispatch_batch，派完调一次 wait_for_tasks，勿定时查询。DeepSeek 优先复用空闲会话，不够时新开。连续任务可用 deepseek_lane/kimi_lane 选线，deepseek_fresh/kimi_fresh 独立执行。"
           "仅真实依赖传 parent_ids，单上游优先续接。isolated 需干净 Git 根目录和相对 artifacts；"
           "integration 需隔离父任务、shell、prompt=:、verify_cmd，人工批准写回。默认 result，完整用 full。",
           "session_id label prompt", "cli canvas_id node_id cwd verify_cmd", parent_ids=_LIST, artifacts=_LIST,
+          task_type={"type":"string","enum":list(delivery.TYPES)}, risk_level={"type":"string","enum":list(delivery.RISKS)},
           steps={**_LIST, "minItems": 1}, background=_BOOL, require_review=_BOOL, allow_overlap=_BOOL, view=_VIEW,
           kimi_lane={"type":"string","pattern":f"^{kimi_sessions.LANE_PATTERN}$"}, kimi_fresh=_BOOL,
           deepseek_lane={"type":"string","pattern":f"^{kimi_sessions.LANE_PATTERN}$"}, deepseek_fresh=_BOOL,
           idle_timeout={"type":"integer","minimum":0},
           max_retries={"type":"integer","minimum":0,"maximum":2},
           workspace_mode={"type":"string","enum":["shared","isolated","integration"]}),
-    _tool("wait_for_tasks", "后台任务全部派发后，传本批所有节点 ID 一次等待。整批收尾后一次返回 acceptance 汇总和节点自测证据，按 focus 终验。默认 delta 只看本轮变更、需求编号、验证与风险。compact 和 full 兼容旧回执。人工确认可提前返回。"
+    _tool("wait_for_tasks", "后台任务全部派发后，传本批所有节点 ID 一次等待。整批收尾后一次返回 acceptance 汇总和节点自测证据，按 focus 终验。验收异常用 recheck_artifacts，局部通过不得报全部完成。默认 delta 返回 discussion 正文或本轮变更、自测、差异及复验。按 delivery.review 独立核验，更多差异用 get_node_runs view=delivery。compact 和 full 兼容旧回执。人工确认可提前返回。"
           "不用 schedule 或轮询。可并行处理其他工作。超时仅结束等待，未结束的任务继续。",
           _IDS + " node_ids", node_ids={**_LIST, "minItems":1}, receipt=_RECEIPT,
           timeout_seconds={"type":"integer","minimum":1,"maximum":7200,"default":540}),
@@ -91,20 +99,27 @@ TOOLS: List[Dict[str, Any]] = [
           "session_id", "canvas_id since", node_ids=_LIST, receipt=_RECEIPT,
           wait_seconds={"type":"integer","minimum":0,"maximum":7200},
           view={"type":"string","enum":[*control.VIEWS, "usage"]}),
-    _tool("recheck_artifacts", "缺失产物先 preview 查找同名路径和后续成功 Shell 复验。核对命令和日志后，"
-          "confirm 传所选 fingerprint、paths 原路径到实际路径的映射和 reason。不重跑。",
-          _IDS + " node_id run_id", "fingerprint reason",
+    _tool("recover_tasks", "仅对可安全重做的失败任务使用。先 preview 核对本轮及尚未启动的阻塞下游，排除已替代任务。"
+          "确认可重做后用相同参数和 fingerprint 调 confirm，原 ID 按依赖重排，返回 node_ids 一次 wait_for_tasks。"
+          "idle_timeout 只覆盖首节点。产物已交付时优先复验。",
+          _IDS + " node_id run_id action", "fingerprint",
           action={"type":"string","enum":["preview","confirm"]},
+          idle_timeout={"type":"integer","minimum":0}),
+    _tool("recheck_artifacts", "验收异常用 verify + 新只读 verify_cmd 复验当前产物。检查证据和日志，覆盖全部要求用 confirm，部分通过用 partial，均传 fingerprint 和 reason。"
+          "缺失产物先 preview 查找同名路径和后续成功 Shell 复验。核对命令和日志后，"
+          "confirm 传所选 fingerprint、paths 原路径到实际路径的映射和 reason。不重跑。",
+          _IDS + " node_id run_id", "fingerprint reason verify_cmd",
+          action={"type":"string","enum":["preview","verify","partial","confirm"]},
           paths={"type":"object","additionalProperties":{"type":"string"}}),
-    _tool("get_node_runs", "默认简版历史。指定 run_id 才取日志，默认末20行，full 取原始数据。",
-          _IDS + " node_id", "run_id", tail={"type":"integer","minimum":0}, view=_VIEW),
+    _tool("get_node_runs", "view=delivery 按轮取交付正文或差异和复验证据，不取日志。默认简版历史。指定 run_id 才取日志，默认末20行，full 取原始数据。",
+          _IDS + " node_id", "run_id", tail={"type":"integer","minimum":0}, view={"type":"string","enum":[*control.VIEWS,"delivery"]}),
 ]
 
 
 _single = next(t for t in TOOLS if t["name"] == "dispatch_cli")["inputSchema"]["properties"]
 TOOLS.append(_tool(
     "dispatch_batch", "独立目标一次并行派发，每个目标用 steps 合并定位、修改、自测，不为复用串行。公共背景放 shared_context（不传给 Shell）。"
-    "每项使用画布内唯一 node_id、label、prompt 和可选 artifacts、verify_cmd。"
+    "讨论用 task_type=discussion 返回正文。改动用 code/document/bugfix/prototype 和 risk_level。每项使用画布内唯一 node_id、label、prompt 和可选 artifacts、只读 verify_cmd。"
     "仅真实依赖传 parent_ids。默认 auto 先 DeepSeek。相同 ID 和参数复用已有记录。"
     "检查 errors，用返回的全部 node_ids 一次 wait_for_tasks。",
     _IDS + " tasks", "cli cwd shared_context",
@@ -215,7 +230,8 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any], cancel=None) -> Dict
             cli=arguments.get("cli", "auto"),
             label=arguments["label"],
             prompt=arguments["prompt"],
-            steps=arguments.get("steps"),
+            steps=arguments.get("steps"), task_type=arguments.get("task_type"),
+            risk_level=arguments.get("risk_level"),
             parent_ids=arguments.get("parent_ids"),
             cwd=arguments.get("cwd"),
             timeout=None,
@@ -233,9 +249,14 @@ def _handle_tool_call(name: str, arguments: Dict[str, Any], cancel=None) -> Dict
         )
         return {"node": control.receipt(node, view)}
 
+    if name == "recover_tasks":
+        from . import recovery
+        return recovery.process(arguments["session_id"], arguments["canvas_id"], arguments["node_id"], arguments)
+
     if name == "recheck_artifacts":
         from . import recheck
-        return recheck.process(arguments["session_id"], arguments["canvas_id"], arguments["node_id"], arguments)
+        handler = recheck.verify if arguments.get("action") == "verify" else recheck.process
+        return handler(arguments["session_id"], arguments["canvas_id"], arguments["node_id"], arguments)
     if name == "get_node_runs":
         return control.runs(arguments)
     if _batch_wait(name, arguments):

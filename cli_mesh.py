@@ -130,7 +130,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         idle_timeout=args.idle_timeout,
         background=args.background,
         max_retries=args.max_retries,
-        verify_cmd=args.verify_cmd,
+        verify_cmd=args.verify_cmd, task_type=args.task_type, risk_level=args.risk_level,
         allow_overlap=args.allow_overlap,
         workspace_mode=args.workspace_mode,
         require_review=args.require_review,
@@ -144,8 +144,10 @@ def cmd_recheck(args):
     data = dict(vars(args))
     if args.paths is not None:
         data["paths"] = json.loads(args.paths)
-    _compact(recheck.process(args.session_id, args.canvas_id, args.node_id, data))
-    return 0
+    handler = recheck.verify if args.action == "verify" else recheck.process
+    result = handler(args.session_id, args.canvas_id, args.node_id, data)
+    _compact(result)
+    return int(args.action == "verify" and result.get("proof_status") != "done")
 
 
 def cmd_decide(args: argparse.Namespace) -> int:
@@ -283,6 +285,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--idle-timeout", type=int, default=None, help="Idle no-output timeout in seconds (default 180; 0 disables)")
     p_run.add_argument("--background", action="store_true", help="Run asynchronously and return after the node is accepted")
     p_run.add_argument("--max-retries", type=int, choices=range(3), default=0, help="Maximum retries after failure (0-2, default 0)")
+    from core import delivery
+    p_run.add_argument("--task-type", choices=delivery.TYPES)
+    p_run.add_argument("--risk-level", choices=delivery.RISKS)
     p_run.add_argument("--verify-cmd", default=None, help="Optional shell command for acceptance verification")
     p_run.add_argument("--allow-overlap", action="store_true", help="Allow parallel modification of declared artifacts")
     p_run.add_argument("--cwd", default=None, help="Working directory")
@@ -319,13 +324,14 @@ def build_parser() -> argparse.ArgumentParser:
         runs.add_argument(f"--{key}-id", required=True)
     runs.add_argument("--run-id")
     runs.add_argument("--tail", type=int)
-    runs.add_argument("--view", choices=control.VIEWS, default="compact")
+    runs.add_argument("--view", choices=(*control.VIEWS, "delivery"), default="compact")
     runs.set_defaults(func=cmd_runs)
 
-    check = sub.add_parser("recheck", help="Locate misplaced artifacts and confirm a later successful check")
+    check = sub.add_parser("recheck", help="Check existing artifacts without rerunning the original job")
     for name in ("session-id", "canvas-id", "node-id", "run-id"):
         check.add_argument("--" + name, required=True)
-    check.add_argument("--action", choices=("preview", "confirm"), default="preview")
+    check.add_argument("--action", choices=("preview", "verify", "partial", "confirm"), default="preview")
+    check.add_argument("--verify-cmd", help="New read-only check for the existing files")
     check.add_argument("--fingerprint", help="Evidence fingerprint from preview")
     check.add_argument("--paths", help="JSON object mapping each missing path to a verified alternative")
     check.add_argument("--reason")

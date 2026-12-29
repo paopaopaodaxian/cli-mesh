@@ -1,14 +1,19 @@
 "use strict";
 
 // A view over source records. Never rewrite scheduler IDs or edges.
-function sessionBoard(detail) {
+function sessionBoard(detail, included = null) {
   const groups = [];
-  let count = 0, entries = 0, dependencies = 0;
+  let count = 0, entries = 0, dependencies = 0, external = 0;
   for (const source of detail.canvases || []) {
     const view = projectDispatch(source, detail.session.initiator);
-    count += source.nodes.length;
-    dependencies += view.dependencies;
-    entries += view.entries.length;
+    // Filter after resolving parents in the original canvas. A task whose parent
+    // belongs to another turn must not appear as a new controller dispatch.
+    if (included) {
+      view.tasks = view.tasks.filter(task=>included.has(task));
+      if (!view.tasks.length) continue;
+    }
+    count += included ? view.tasks.length : source.nodes.length;
+    entries += view.tasks.filter(task=>!view.parents.get(task.node_id).length).length;
     const parts = groupTasks(source, view);
     if (!parts.length && view.root) {
       parts.push({key:JSON.stringify([source.canvas_id, null]), title:source.name, tasks:[]});
@@ -21,6 +26,8 @@ function sessionBoard(detail) {
         const parents = view.parents.get(task.node_id);
         local.set(task.node_id, parents.filter(id => ids.has(id)));
         for (const id of parents) {
+          if (!byId.has(id)) { external++; continue; }
+          dependencies++;
           if (!ids.has(id)) edges.push([byId.get(id), task]);
         }
       }
@@ -41,24 +48,24 @@ function sessionBoard(detail) {
   groups.sort((a,b)=>a.start-b.start || a.key.localeCompare(b.key));
   groups.forEach((g,i)=>g.title="第 "+String(i+1).padStart(2,"0")+" 组");
   const defaultGroup=[...groups].reverse().find(g=>g.live) || groups.at(-1) || null;
-  return {groups, defaultGroup, count, entries, dependencies, total:groups.reduce((n,g)=>n+g.tasks.length,0),
+  return {groups, defaultGroup, count, entries, dependencies, external, total:groups.reduce((n,g)=>n+g.tasks.length,0),
     done:groups.reduce((n,g)=>n+g.done,0)};
 }
 
-function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render}) {
-  const viewport = document.getElementById("graphViewport");
-  const toolbar = document.getElementById("canvasSummary");
+function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render,
+    viewport=document.getElementById("graphViewport"), toolbar=document.getElementById("canvasSummary"),
+    turnNumber=null}) {
   let sid, board, prefs = new Map(), camera, pending, lastIssue;
-  const storageKey = () => "cli-mesh:groups:" + sid;
+  const storageKey = () => "cli-mesh:groups:" + sid + (turnNumber ? ":turn:" + turnNumber : "");
 
-  function load(detail) {
+  function load(detail, included) {
     if (sid !== detail.session.session_id) {
       sid = detail.session.session_id;
       camera = pending = lastIssue = null;
       prefs = new Map();
       try { prefs = new Map(JSON.parse(localStorage.getItem(storageKey()) || "[]")); } catch {}
     }
-    board = sessionBoard(detail);
+    board = sessionBoard(detail, included);
   }
 
   function save() {
@@ -68,7 +75,7 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
   function expanded(g) {
     const choice = prefs.get(g.key);
     if (choice && choice.live === Boolean(g.live)) return choice.open;
-    return Boolean(g.live) || g === board.defaultGroup;
+    return Boolean(turnNumber) || Boolean(g.live) || g === board.defaultGroup;
   }
 
   function setOpen(g, open) {
@@ -91,8 +98,11 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
 
   function summary() {
     const {groups,count,entries,dependencies} = board;
-    toolbar.replaceChildren(element("strong","","会话画布"),element("span","",groups.length+" 组 · "+count+" 个节点"),
+    toolbar.replaceChildren();
+    if (!turnNumber) toolbar.append(element("strong","","会话画布"));
+    toolbar.append(element("span","",groups.length+" 组 · "+count+" 个节点"),
       element("span","edge-key dispatch",entries+" 条派发"),element("span","edge-key",dependencies+" 条依赖"));
+    if (board.external) toolbar.append(element("span","","另有 "+board.external+" 条跨轮依赖，见完整任务依赖图"));
     const issues=groups.flatMap(g=>g.issues.map(n=>[g.source.canvas_id,n.node_id]));
     if(issues.length) {
       const next=button("group-issue mesh-next","定位异常 "+issues.length,()=>{
@@ -105,7 +115,7 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
     }
     if(groups.length) toolbar.append(button("board-action push","展开全部",()=>toggleAll(true)),
       button("board-action","折叠全部",()=>toggleAll(false)));
-    toolbar.append(button("board-action","查看原图",()=>showSource(board.defaultGroup?.source.canvas_id)));
+    if (!turnNumber) toolbar.append(button("board-action","查看原图",()=>showSource(board.defaultGroup?.source.canvas_id)));
   }
 
   function toggleAll(open) {
@@ -162,7 +172,8 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
     const fill=element("span");
     fill.style.width=(board.total?board.done/board.total*100:0)+"%";
     track.append(fill);
-    owner.append(name,element("div","board-meta","直接派发 "+board.entries+" 项"),track,
+    const prefix=turnNumber ? "第 "+turnNumber+" 轮 · " : "";
+    owner.append(name,element("div","board-meta",prefix+"直接派发 "+board.entries+" 项"),track,
       element("strong","board-done",board.total?board.done+" / "+board.total+" 项已完成":"待派发"));
     return owner;
   }
@@ -188,7 +199,8 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
     toggle.setAttribute("aria-label",(g.open?"折叠":"展开")+g.title+"，完成 "+toggle.dataset.count+"，异常 "+g.issues.length);
     toggle.title=g.tasks.map(t=>displayCli(t.cli)+" · "+(t.label||t.node_id)).join("\n") || g.root?.label || g.title;
     const status=chip(g.status);
-    if(g.status==="failed") status.textContent="执行异常";
+    if(g.status==="failed") status.textContent=g.issues.every(n=>window.verifierIssue(n))
+      ? (g.issues.every(n=>n.partial_check) ? "部分通过" : "验收异常") : "执行异常";
     if(g.status==="idle") status.textContent="待派发";
     const time=element("span","group-time",timeLabel(g));
     time.title=time.textContent;
@@ -216,7 +228,9 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
   }
 
   function renderBoard(detail,reset) {
-    const previous=reset?null:camera?.state();
+    let previous=reset?null:camera?.state();
+    // On a narrow viewport keep labels legible. Full overview is still available.
+    if (turnNumber && previous?.overview && previous.w!==viewport.clientWidth) previous=null;
     const surface=element("div","mesh-surface");
     surface.tabIndex=0;
     surface.setAttribute("aria-label","横向会话画布，拖动平移，滚轮缩放，方向键移动，0 全览");
@@ -260,10 +274,12 @@ function initBoard({element,icon,chip,displayCli,card,openNode,showSource,render
     }
     camera=meshCamera(surface,world,scene,element,button,previous,resume);
     const first=board.defaultGroup?.box || scene.owner;
-    camera.start(first.x<320?first:scene.owner);
+    camera.start(!turnNumber && first.x<320 ? first : scene.owner);
     if(selected) camera.focus(selected);
     else if(camera.state().follow && current?.b) camera.track(current.b,current.g.box);
-    else if(!previous && first.x>320) camera.focus({...first,x:first.x+first.width-298,width:298},true);
+    else if(!previous && turnNumber) {
+      if (scene.width*.36<=surface.clientWidth-64 && scene.height*.36<=surface.clientHeight-114) camera.fit();
+    } else if(!previous && first.x>320) camera.focus({...first,x:first.x+first.width-298,width:298},true);
     pending=null;
     world.onfocusin=e=>{
       if(!e.target.matches(":focus-visible")) return;

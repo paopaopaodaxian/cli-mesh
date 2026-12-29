@@ -105,9 +105,10 @@ def _attempt(number, owner):
     return dict(run_id=uuid.uuid4().hex, attempt=number, worker_pid=owner,
                 status="queued", reason="等待执行", verification="pending",
                 pid=None, exit_code=None, started_at=None, ended_at=None,
-                artifact_check=None, verify_exit_code=None, timed_out=False,
+                artifact_check=None, verification_issue=None, proof_hashes=None, partial_check=None,
+                verify_exit_code=None, timed_out=False,
                 duration_sec=None, log_truncated=False, log_pruned=False,
-                handoff=None, inputs=[], input_runs={}, workspace=None, decision=None,
+                handoff=None, delivery=None, inputs=[], input_runs={}, workspace=None, decision=None,
                 review_hashes={}, recheck=None, resolution=None, executed_command=None, usage=None,
                 kimi_session=None, deepseek_session=None)
 
@@ -129,6 +130,8 @@ def _launch(key, meta):
 def prepare_spec(spec, requested):
     """Validate and resolve a draft without creating or launching a node."""
     spec["cli"] = control.route(requested, spec["prompt"])
+    from . import delivery
+    delivery.validate(spec)
     kimi_sessions.validate(spec)
     deepseek_sessions.validate(spec)
     if not isinstance(spec.get('allow_overlap'), bool):
@@ -165,63 +168,77 @@ def submit(sid, cid, nid, *, background, on_log, spec=None, timeout=None, idle_t
         raise ValueError('background 必须为布尔值')
     with _lock():
         store.reap_stale_running_nodes()
-        rerun = spec is None
-        attempt = 1
-        if rerun:
-            prev = store.get_node(*key)
-            if prev['status'] == 'review':
-                raise ValueError('请先处理本轮人工确认')
-            if prev['status'] in ('running', 'queued'):
-                raise ValueError('节点已排队或正在运行')
-            attempt = int(prev.get('attempt', 1)) + 1
-            spec = {k: prev.get(k) for k in ('cli', 'prompt', 'label', 'parent_ids',
-                    'cwd', 'artifacts', 'verify_cmd', 'timeout', 'idle_timeout')}
-            spec.update(kimi_lane=prev.get('kimi_lane'), kimi_fresh=prev.get('kimi_fresh', False),
-                        deepseek_lane=prev.get('deepseek_lane'),
-                        deepseek_fresh=prev.get('deepseek_fresh', False),
-                        max_retries=prev.get('max_retries', 0), allow_overlap=False,
-                        workspace_mode=prev.get('workspace_mode','shared'),
-                        require_review=prev.get('require_review',False))
-            if timeout is not None:
-                spec['timeout'] = timeout
-            if idle_timeout is not None:
-                spec['idle_timeout'] = idle_timeout
-        requested = (prev.get("requested_cli") or prev["cli"]) if rerun else spec["cli"]
-        command = prepare_spec(spec, requested)
-        dep, reason = _dependencies(key, spec['parent_ids'])
-        if dep == 'ready':
-            conflict = _conflict(spec)
-            if conflict:
-                raise ValueError(conflict)
-        if rerun:
-            history.archive(*key)
-            store.clear_log(*key)
-        else:
-            store.create_node(sid, cid, node_id=key[2], command=command,
-                              batch_fingerprint=spec.get("batch_fingerprint"),
-                              **{k: spec[k] for k in ('cli', 'prompt', 'label', 'parent_ids',
-                                                      'cwd', 'artifacts', 'layer')})
-        fields = _attempt(attempt, os.getpid())
-        fields.update(cli=spec["cli"], requested_cli=requested, fallback_from=None,
-                      fallback_reason=None, initial_hashes=None, command=command, retry_index=0, **{k: spec[k] for k in (
-            'timeout', 'idle_timeout', 'verify_cmd', 'max_retries', 'allow_overlap',
-            'workspace_mode', 'require_review', 'base_sha', 'base_ref', 'kimi_lane', 'kimi_fresh',
-            'deepseek_lane', 'deepseek_fresh')})
-        if reason:
-            fields['reason'] = reason
-        if dep == 'blocked':
-            fields.update(status='blocked', worker_pid=None, verification='skipped',
-                          ended_at=store.utc_now_iso())
-        meta = store.update_node(*key, **fields)
-        if dep == 'blocked':
-            return meta
-        if background or dep == 'waiting_review':
-            try:
-                return _launch(key, meta)
-            except Exception as exc:
-                _fail(key, exc)
-                raise
-    return work(key, meta['run_id'], on_log, inline=True)
+        meta, inline = _enqueue(key, background, spec, timeout, idle_timeout)
+    return work(key, meta['run_id'], on_log, inline=True) if inline else meta
+
+
+def _rerun_spec(prev):
+    spec = {k: prev.get(k) for k in ('cli', 'prompt', 'label', 'parent_ids',
+            'cwd', 'artifacts', 'verify_cmd', 'timeout', 'idle_timeout')}
+    spec.update(proof_for=prev.get("proof_for"), task_type=prev.get("task_type"), risk_level=prev.get("risk_level"),
+                kimi_lane=prev.get('kimi_lane'), kimi_fresh=prev.get('kimi_fresh', False),
+                deepseek_lane=prev.get('deepseek_lane'),
+                deepseek_fresh=prev.get('deepseek_fresh', False),
+                max_retries=prev.get('max_retries', 0), allow_overlap=False,
+                workspace_mode=prev.get('workspace_mode','shared'),
+                require_review=prev.get('require_review',False))
+    return spec
+
+
+def _enqueue(key, background, spec=None, timeout=None, idle_timeout=None):
+    """Caller holds the scheduling lock. Run inline only after releasing it."""
+    sid, cid, _ = key
+    rerun = spec is None
+    attempt = 1
+    if rerun:
+        prev = store.get_node(*key)
+        if prev['status'] == 'review':
+            raise ValueError('请先处理本轮人工确认')
+        if prev['status'] in ('running', 'queued'):
+            raise ValueError('节点已排队或正在运行')
+        attempt = int(prev.get('attempt', 1)) + 1
+        spec = _rerun_spec(prev)
+        if timeout is not None:
+            spec['timeout'] = timeout
+        if idle_timeout is not None:
+            spec['idle_timeout'] = idle_timeout
+    requested = (prev.get("requested_cli") or prev["cli"]) if rerun else spec["cli"]
+    command = prepare_spec(spec, requested)
+    dep, reason = _dependencies(key, spec['parent_ids'])
+    if dep == 'ready':
+        conflict = _conflict(spec)
+        if conflict:
+            raise ValueError(conflict)
+    if rerun:
+        history.archive(*key)
+        store.clear_log(*key)
+    else:
+        store.create_node(sid, cid, node_id=key[2], command=command,
+                          batch_fingerprint=spec.get("batch_fingerprint"),
+                          **{k: spec[k] for k in ('cli', 'prompt', 'label', 'parent_ids',
+                                                  'cwd', 'artifacts', 'layer')})
+    fields = _attempt(attempt, os.getpid())
+    fields.update(proof_for=spec.get("proof_for"), task_type=spec.get("task_type"), risk_level=spec.get("risk_level"),
+                  cli=spec["cli"], requested_cli=requested, fallback_from=None,
+                  fallback_reason=None, initial_hashes=None, command=command, retry_index=0, **{k: spec[k] for k in (
+        'timeout', 'idle_timeout', 'verify_cmd', 'max_retries', 'allow_overlap',
+        'workspace_mode', 'require_review', 'base_sha', 'base_ref', 'kimi_lane', 'kimi_fresh',
+        'deepseek_lane', 'deepseek_fresh')})
+    if reason:
+        fields['reason'] = reason
+    if dep == 'blocked':
+        fields.update(status='blocked', worker_pid=None, verification='skipped',
+                      ended_at=store.utc_now_iso())
+    meta = store.update_node(*key, **fields)
+    if dep == 'blocked':
+        return meta, False
+    if background or dep == 'waiting_review':
+        try:
+            return _launch(key, meta), False
+        except Exception as exc:
+            _fail(key, exc)
+            raise
+    return meta, True
 
 
 def _fail(key, exc):
@@ -297,7 +314,8 @@ def work(key, run_id, on_log=None, inline=False):
                 with _lock():
                     # Only executed attempts can be handed over. Never route around
                     # a review, a dependency, or a workspace/adapter preflight failure.
-                    failed = result["status"] == "failed"
+                    # Replaying the same unsafe verifier would invalidate the next delivery too.
+                    failed = result["status"] == "failed" and not result.get("verification_issue")
                     retry = (failed and not result["timed_out"] and not meta.get("fallback_from")
                              and meta["retry_index"] < meta["max_retries"])
                     fallback = (failed and not retry and meta.get("requested_cli") == "auto"

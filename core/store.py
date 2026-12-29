@@ -1055,7 +1055,7 @@ def list_sessions(
         ):
             existing_agy_prefixes.add(entry.name[4:].lower())
 
-    from . import issues
+    from . import issues, checks
     results: List[Dict[str, Any]] = []
     for entry in root.iterdir():
         if not entry.is_dir():
@@ -1130,7 +1130,9 @@ def list_sessions(
                             except Exception:
                                 continue
                             cdata["nodes"].append({"status": nmeta.get("status", "queued"),
-                                                   "resolution": nmeta.get("resolution")})
+                                                   "resolution": nmeta.get("resolution"),
+                                                   "verification_issue": bool(checks.verification_issue(nmeta)),
+                                                   "partial_check": bool(nmeta.get("partial_check"))})
                             total_nodes += 1
                             st = nmeta.get("status", "queued")
                             if st == "done":

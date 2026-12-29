@@ -28,18 +28,49 @@ def events(path, needles, *, tail=None):
                 yield record
 
 
-def read(controller, path):
+def _observe(stats, context, cached):
+    stats["requests"] += 1
+    stats["max_context"] = max(stats["max_context"], context)
+    if context > 0 and cached == 0:
+        stats["cold_requests"] += 1
+        stats["cold_input_tokens"] += context
+
+
+def read(controller, path, *, diagnostics=False):
+    needles = ((b'token_count', b'turn_context', b'token_usage_record')
+               if controller == "Codex" else (b'PLANNER_RESPONSE',))
+    return from_records(controller, events(Path(path), needles), diagnostics=diagnostics)
+
+
+def from_records(controller, records, *, diagnostics=False):
+    """Share one metering rule between native sync snapshots and on-demand reports."""
     models = set()
     total = inputs = outputs = cached = 0
+    cache_stats = dict(requests=0, cold_requests=0, cold_input_tokens=0, max_context=0)
     if controller == "Codex":
-        # Each event repeats a cumulative snapshot; never sum the snapshots.
-        for r in events(Path(path), (b'token_count', b'turn_context')):
+        delta_total = delta_inputs = delta_outputs = delta_cached = 0
+        has_deltas = False
+        # Each old event repeats a cumulative snapshot; never sum the snapshots.
+        for r in records:
             p = r.get("payload")
             if not isinstance(p, dict):
                 continue
-            if r.get("type") == "turn_context" and isinstance(p.get("model"), str):
+            kind = r.get("type")
+            if kind in ("turn_context", "token_usage_record") and isinstance(p.get("model"), str):
                 models.add(p["model"])
-            if r.get("type") != "event_msg" or p.get("type") != "token_count":
+            if kind == "token_usage_record":
+                u = p.get("usage")
+                if not isinstance(u, dict) or not count(u.get("total_tokens")):
+                    continue
+                if type(u.get("cached_input_tokens")) is int and u["cached_input_tokens"] >= 0:
+                    _observe(cache_stats, count(u.get("input_tokens")), u["cached_input_tokens"])
+                has_deltas = True
+                delta_total += count(u["total_tokens"])
+                delta_inputs += count(u.get("input_tokens"))
+                delta_outputs += count(u.get("output_tokens"))
+                delta_cached += count(u.get("cached_input_tokens"))
+                continue
+            if kind != "event_msg" or p.get("type") != "token_count":
                 continue
             info = p.get("info")
             u = info.get("total_token_usage") if isinstance(info, dict) else None
@@ -49,21 +80,29 @@ def read(controller, path):
             inputs = count(u.get("input_tokens"))
             outputs = count(u.get("output_tokens"))
             cached = count(u.get("cached_input_tokens"))
+        if has_deltas:
+            total, inputs, outputs, cached = delta_total, delta_inputs, delta_outputs, delta_cached
     elif controller == "Antigravity":
-        for r in events(Path(path), (b'PLANNER_RESPONSE',)):
+        for r in records:
             if r.get("type") != "PLANNER_RESPONSE":
                 continue
             if isinstance(r.get("model"), str):
                 models.add(r["model"])
+            uncached = count(r.get("input_tokens"))
             cache = count(r.get("cache_read_tokens"))
+            context = uncached + cache
             cached += cache
-            inputs += count(r.get("input_tokens")) + cache
+            inputs += context
             outputs += count(r.get("output_tokens"))
+            _observe(cache_stats, context, cache)
         total = inputs + outputs
     if total:
-        return dict(source="actual", model=", ".join(sorted(models)) or controller,
-                    input_tokens=inputs, output_tokens=outputs,
-                    total_tokens=total, cached_tokens=cached)
+        result = dict(source="actual", model=", ".join(sorted(models)) or controller,
+                      input_tokens=inputs, output_tokens=outputs,
+                      total_tokens=total, cached_tokens=cached)
+        if cache_stats["requests"] and (controller == "Antigravity" or diagnostics):
+            result["cache_stats"] = cache_stats
+        return result
 
 
 def locate(sid):
@@ -92,7 +131,7 @@ def for_session(sid):
     match = locate(sid)
     if match:
         try:
-            return read(*match)
+            return read(*match, diagnostics=True)
         except OSError:
             pass
     return None

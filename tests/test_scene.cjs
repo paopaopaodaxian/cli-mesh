@@ -133,3 +133,40 @@ test('interleaved A-B-A groups follow group numbers and keep real dependencies',
     assert.deepEqual(Array.from(deps,l=>l.label),['A-early → A-late']);
   }
 });
+
+test('a turn keeps its own flow without treating earlier dependencies as direct dispatches',()=>{
+  const a=source('main',4), b=source('other',2);
+  const detail={session:{initiator:'Antigravity'},canvases:[a,b]};
+  const before=JSON.stringify(detail);
+  const members=new Set([a.nodes[2],a.nodes[3],b.nodes[0],b.nodes[1]]);
+  const board=scope.sessionBoard(detail,members);
+  assert.equal(board.count,4);
+  assert.equal(board.entries,1);
+  assert.equal(board.external,1);
+  assert.equal(board.dependencies,2);
+  const scene=scope.meshScene(board.groups,()=>true);
+  assert.equal(scene.links.filter(l=>l.dispatch&&!l.rail).length,1);
+  assert.equal(scene.links.filter(l=>!l.dispatch).length,2);
+  assert.deepEqual(new Set(scene.nodes.keys()),members);
+  const full=scope.sessionBoard(detail);
+  assert.equal(full.count,6);
+  assert.equal(full.dependencies,4);
+  assert.equal(full.external,0);
+  assert.equal(JSON.stringify(detail),before);
+});
+
+test('turn flow preserves parallel branches and joins when expanded',()=>{
+  const tasks=[[],[],[],[],[],[3,4],[3,4,5],[],[7],[7,8]].map((parents,i)=>
+    task(String(i),'task '+i,at(12, i<2 ? 0 : i<7 ? 12 : 27),
+      i===4?'failed':i===5||i===6?'blocked':'done',parents.map(String)));
+  const detail={session:{initiator:'Codex'},canvases:[{canvas_id:'main',nodes:tasks}]};
+  const board=scope.sessionBoard(detail,new Set(tasks));
+  assert.equal(board.groups.length,3);
+  assert.equal(board.entries,6);
+  assert.equal(board.dependencies,8);
+  assert.equal(scope.meshScene(board.groups,()=>false).nodes.size,0);
+  const scene=scope.meshScene(board.groups,()=>true);
+  assert.equal(scene.nodes.size,10);
+  assert.equal(scene.links.filter(l=>l.dispatch&&!l.rail).length,6);
+  assert.equal(scene.links.filter(l=>!l.dispatch).length,8);
+});

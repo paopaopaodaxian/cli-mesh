@@ -74,3 +74,26 @@ def verify(
         "missing": missing,
         "unchanged": unchanged,
     }
+
+
+def verification_issue(node):
+    """Old records only stored this exact verifier error. Never infer from model output."""
+    if node.get("status") != "failed":
+        return None
+    if node.get("verification_issue"):
+        return node["verification_issue"]
+    if (node.get("reason") == "验收期间声明产物发生变化，需要重新核查"
+            and node.get("exit_code") == node.get("verify_exit_code") == 0
+            and node.get("verification") == "failed"):
+        return {"kind": "artifacts_changed"}
+
+
+def can_recheck(node):
+    check = node.get("artifact_check") or {}
+    return bool(verification_issue(node) and node.get("artifacts") and node.get("verify_cmd")
+                and node.get("workspace_mode") == "shared" and node.get("exit_code") == 0
+                and node.get("verification") == "failed" and node.get("ended_at")
+                and not any(node.get(k) for k in ("require_review", "decision", "recheck", "proof_for"))
+                and not (node.get("resolution") or {}).get("resolved")
+                and not check.get("unchanged") and not check.get("missing")
+                and check.get("verified") == len(node["artifacts"]))

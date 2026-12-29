@@ -12,7 +12,7 @@ _DEFAULTS = dict(cli="auto", cwd=None, parent_ids=[], artifacts=[], verify_cmd=N
                  idle_timeout=None, max_retries=0, workspace_mode="shared",
                  allow_overlap=False, require_review=False, deepseek_lane=None,
                  deepseek_fresh=False, kimi_lane=None, kimi_fresh=False)
-_TASK_KEYS = set(_DEFAULTS) | {"node_id", "label", "prompt", "steps"}
+_TASK_KEYS = set(_DEFAULTS) | {"node_id", "label", "prompt", "steps", "task_type", "risk_level"}
 
 
 def _string(obj, name):

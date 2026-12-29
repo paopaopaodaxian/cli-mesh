@@ -5,7 +5,7 @@
       "color": "#2563eb",
       "cmd": ["dsh", "headless", "--json", "--", "{prompt}"],
       "default_timeout": 1200,
-      "default_idle_timeout": 360
+      "default_idle_timeout": 480
     },
     "kimi": {
       "name": "Kimi Code",
@@ -34,7 +34,7 @@
         "{prompt}"
       ],
       "default_timeout": 1200,
-      "default_idle_timeout": 360
+      "default_idle_timeout": 480
     },
     "claude": {
       "name": "Claude Code",
