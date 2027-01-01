@@ -6,7 +6,25 @@
 
 CLI Mesh runs on your machine. Your existing assistant plans the work and reviews the result. Mesh runs the command-line tools you choose, tracks dependencies, and shows every attempt on a local dashboard.
 
-[Try the demo](#try-the-demo) · [Connect your assistant](#connect-your-assistant) · [Example prompts](#example-prompts) · [What's new in v0.13.0](#whats-new-in-v0130) · [Token usage](#token-usage) · [MIT](LICENSE)
+[Try the demo](#try-the-demo) · [Connect your assistant](#connect-your-assistant) · [Example prompts](#example-prompts) · [What's new in v0.14.0](#whats-new-in-v0140) · [Token usage](#token-usage) · [MIT](LICENSE)
+
+## What's new in v0.14.0
+
+On macOS, double-click **CLI Mesh.app** in the checkout or run `open "./CLI Mesh.app"` from the repository root. Drag the top icon to dock on either side. Click it to see every conversation or open the [original dashboard](http://127.0.0.1:3721/).
+
+<p><img src="docs/images/hud-0.14.png" width="335" alt="Three Codex conversations and one AGY conversation, each with its own workers."> <img src="docs/images/hud-flight-0.14.webp" width="335" alt="Codex dispatches to AGY and Kimi. Paper planes show each dispatch and reply."></p>
+
+*Browser captures with sample data. The desktop window has a transparent background.*
+
+- Hover over a numbered controller to see its title. Workers appear below their own controller. Two DeepSeek tasks in the same conversation get separate A and B labels.
+- The HUD shows up to four controllers and three workers per controller. Click `+N` for more. After 30 seconds of inactivity the last three completed conversations remain. After ten minutes only the launcher and pinned conversations remain.
+- Right-click a controller to pin it or collapse its workers. Click a recognized Codex thread to reopen it. AGY and unidentified threads open on the dashboard. Worker details link to the task for approval, rechecks, or recovery.
+
+The first native launch compiles a local helper with Xcode Command Line Tools. If compilation fails, the launcher opens the [browser HUD](http://127.0.0.1:3721/hud). Run `python3 cli_mesh.py serve` for web access only. The dashboard imports local Codex and AGY sessions by default. See [startup instructions](#start-the-dashboard) for the opt-out. When upgrading, let pending work finish, update the checkout, reopen the app, and reconnect MCP.
+
+**AGY as a worker.** Sign in to both CLIs, then ask your controller to dispatch two independent read-only reviews with `dispatch_batch`, one with `cli=agy` and one with `cli=kimi`. Use `task_type=discussion` for each. Both workers use their own model accounts. Viewing the HUD makes no model requests. Automatic routing still starts ordinary work with DeepSeek and can hand it off to Kimi.
+
+## Following a task on the dashboard
 
 Imagine adding a status column to an order export. One task updates the API, another updates the column label, and a third checks that the two match. If the label is missing, open that task to see the diff and the failed check. You can fix just that part and resume the work that depended on it.
 
@@ -43,7 +61,7 @@ Choose the tools you already use. You can also [run tasks from the terminal](doc
 | Use one provider for a task | Set `cli=deepseek` or `cli=kimi` to keep execution on that provider. |
 | Let another agent take over unfinished work | Use `cli=auto` with DeepSeek Harness and Kimi CLI. Ordinary tasks start with DeepSeek. Kimi can make one independent attempt if needed. |
 
-Install and sign in to the workers you plan to use. Check `command -v dsh` and `command -v kimi` in the environment your assistant uses. DeepSeek session reuse needs the default `dsh headless --json` adapter, native session records, and `--session-id`. Kimi reuse needs `--session`, tested with Kimi CLI 2.10.0.
+Install and sign in to the workers you plan to use. Check `command -v dsh`, `command -v kimi`, and `command -v agy` as needed in the environment your assistant uses. DeepSeek session reuse needs the default `dsh headless --json` adapter, native session records, and `--session-id`. Kimi reuse needs `--session`, tested with Kimi CLI 2.10.0.
 
 ### Start the dashboard
 
@@ -102,7 +120,7 @@ Have the controller pass the current conversation ID and `initiator=codex` or `i
 | `recheck_artifacts` | Verify existing files independently, record partial success, or check a corrected output path. |
 | `recover_tasks` | Preview and resume a failed task and eligible downstream tasks. |
 
-See the [adapter list](config/adapters.json) for DeepSeek, Kimi, Codex, Claude Code, Qwen, Gemini, and Shell. You can also [add a CLI](docs/manual.md#扩展多-cli-适配表).
+See the [adapter list](config/adapters.json) for DeepSeek, Kimi, AGY, Codex, Claude Code, Qwen, Gemini, and Shell. You can also [add a CLI](docs/manual.md#扩展多-cli-适配表).
 
 ## Example prompts
 

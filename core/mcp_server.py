@@ -57,7 +57,7 @@ def _maybe_reload_core() -> bool:
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.13.0",
+    "version": "0.14.0",
 }
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -77,7 +77,7 @@ _VIEW = {"type": "string", "enum": list(control.VIEWS)}
 TOOLS: List[Dict[str, Any]] = [
     _tool("create_canvas", "Codex/AGY 传对话 UUID、initiator，默认复用 main。后续用返回的 session_id。",
           "", "session_id initiator title canvas_name canvas_id root_label root_prompt root_node_id"),
-    _tool("dispatch_cli", "默认 cli=auto，普通任务先 DeepSeek，失败由 Kimi 接手一次；cli=deepseek 可固定 DeepSeek。auto 仅对 git status --short 和 git diff --stat 走 Shell。显式 shell 简单 rg/grep/git grep/ls 直接看 shell_preview。"
+    _tool("dispatch_cli", "默认 cli=auto，普通任务先 DeepSeek，失败由 Kimi 接手一次。显式传 cli=deepseek、cli=kimi 或 cli=agy 可固定执行方。auto 仅对 git status --short 和 git diff --stat 走 Shell。显式 shell 简单 rg/grep/git grep/ls 直接看 shell_preview。"
           "方案评审用 task_type=discussion 只读返回正文。改动用 code/document/bugfix/prototype，传 risk_level=low/medium/high，按风险独立终验。"
           "同一目标的定位、修改、自测合为一次，可传 steps。声明 artifacts。verify_cmd 只读，生成文件放在执行阶段。跨文件联测同批加依赖节点。多项用 dispatch_batch，派完调一次 wait_for_tasks，勿定时查询。DeepSeek 优先复用空闲会话，不够时新开。连续任务可用 deepseek_lane/kimi_lane 选线，deepseek_fresh/kimi_fresh 独立执行。"
           "仅真实依赖传 parent_ids，单上游优先续接。isolated 需干净 Git 根目录和相对 artifacts；"

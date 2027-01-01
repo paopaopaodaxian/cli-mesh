@@ -7,6 +7,7 @@ file-backed store without clobbering user `pinned` state.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -16,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import native_usage, store
+from . import context_samples, native_usage, store
 
 CONV_ID_RE = re.compile(r'\\?"conversationId\\?"\s*:\s*\\?"([a-fA-F0-9-]+)\\?"')
 USER_REQUEST_RE = re.compile(r"<USER_REQUEST>(.*?)</USER_REQUEST>", re.DOTALL)
@@ -300,10 +301,12 @@ def parse_conversation(
     current_turn: Optional[Dict[str, Any]] = None
     first_user_title = ""
     has_running_node = False
+    activity = {"state": "unknown"}
 
     for idx, rec in enumerate(records):
         rtype = rec.get("type")
         if rtype == "USER_INPUT":
+            activity = dict(state="run", started_at=rec.get("created_at"))
             user_text = _extract_user_text(str(rec.get("content") or ""))
             if user_text and not first_user_title:
                 first_user_title = _compact_summary(user_text, 32)
@@ -318,10 +321,22 @@ def parse_conversation(
             turns.append(current_turn)
             continue
 
+        if rtype in ("CANCELED", "CANCELLED", "TURN_ABORTED"):
+            activity.update(state="stop", ended_at=rec.get("created_at"))
         if rtype != "PLANNER_RESPONSE":
             continue
 
         tool_calls = rec.get("tool_calls")
+        # A finished tool invocation is not a final planner response.
+        status = str(rec.get("status") or "DONE").upper()
+        if status in ("CANCELED", "CANCELLED", "ABORTED"):
+            activity.update(state="stop", ended_at=rec.get("created_at"))
+        elif status in ("FAILED", "ERROR"):
+            activity.update(state="error", ended_at=rec.get("created_at"))
+        elif tool_calls or status in ("RUNNING", "PENDING"):
+            activity.update(state="run", ended_at=None)
+        elif status in ("DONE", "COMPLETED"):
+            activity.update(state="done", ended_at=rec.get("created_at"))
         if not isinstance(tool_calls, list) or not tool_calls:
             continue
 
@@ -485,6 +500,17 @@ def parse_conversation(
     title = cleaned_db_title or first_user_title or turns[0]["summary"] or f"Antigravity {conv_id[:8]}"
     created_at = records[0].get("created_at") or turns[0]["created_at"]
     updated_at = records[-1].get("created_at") or created_at
+    samples = context_samples.collect("Antigravity", records)
+    activity.update(thread=conv_id, updated_at=updated_at,
+                    named=bool(cleaned_db_title and not any(cleaned_db_title in t["user_text"] for t in turns)),
+                    context=samples[-1] if samples else None)
+    # A headless AGY invocation can also have a native transcript. A marker
+    # alone is not evidence: the HUD additionally requires an exact match to
+    # a dispatched command from the same time. Keep the source session intact.
+    if len(turns) == 1 and not valid_turns:
+        text = turns[0]["user_text"].strip()
+        if "$CLI_MESH_RESULT" in text or "CLI_MESH_ANSWER_BEGIN" in text:
+            activity["mesh_request"] = hashlib.sha256(text.encode()).hexdigest()
 
     return {
         "conv_id": conv_id,
@@ -495,6 +521,7 @@ def parse_conversation(
         "updated_at": updated_at,
         "has_running": has_running_node,
         "turns": valid_turns,
+        "controller_activity": activity,
         "controller_usage": native_usage.from_records("Antigravity", records, diagnostics=True),
     }
 
@@ -515,6 +542,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             if not existing.get("custom_title"):
                 new_data["title"] = parsed["title"]
             new_data["controller_usage"] = parsed["controller_usage"]
+            new_data["controller_activity"] = parsed["controller_activity"]
             new_data["initiator"] = "Antigravity"
             if parsed.get("updated_at") and parsed["updated_at"] > (existing.get("updated_at") or ""):
                 new_data["updated_at"] = parsed["updated_at"]
@@ -525,6 +553,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             (sdir / "canvases").mkdir(parents=True, exist_ok=True)
             data = {
                 "session_id": sid,
+                "controller_activity": parsed["controller_activity"],
                 "controller_usage": parsed["controller_usage"],
                 "title": parsed["title"],
                 "initiator": "Antigravity",

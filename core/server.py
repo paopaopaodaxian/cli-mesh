@@ -136,6 +136,29 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                 self.wfile.write(js)
                 return
 
+            if path == "/api/hud":
+                from . import hud
+                self._send_json(HTTPStatus.OK, hud.snapshot())
+                return
+
+            if path in ("/hud", "/hud.html"):
+                self._send_html(HTTPStatus.OK, WEB_INDEX_PATH.with_name("hud.html").read_text(encoding="utf-8"))
+                return
+
+            if path in ("/hud.js", "/hud-model.js", "/hud-flight.js", "/hud.css", "/hud-icon.png"):
+                filename = "cli-mesh.png" if path == "/hud-icon.png" else path[1:]
+                types = {".js": "text/javascript", ".css": "text/css", ".png": "image/png"}
+                asset = WEB_INDEX_PATH.with_name(filename)
+                content = asset.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", types[asset.suffix])
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(content)
+                return
+
             if path == "/api/reviews":
                 self._send_json(HTTPStatus.OK, {"items": review.pending()})
                 return
@@ -150,7 +173,7 @@ class CliMeshRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "version": "0.13.0",
+                        "version": "0.14.0",
                         "home": str(store.get_home()),
                         "code_mtime": SERVER_CODE_MTIME,
                     },

@@ -829,6 +829,8 @@
       .mesh-map { bottom:6px; right:6px; width:98px; height:50px; }
     }
     @container (max-width:415px) { .mesh-map { bottom:52px; } }
+    .hud-entry {text-decoration:none}
+    @media (max-width:900px) { .hud-entry {display:none} }
   </style>
 </head>
 <body>
@@ -865,9 +867,10 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none"><path d="m7 8 7-4 7 4v8l-7 4-7-4V8Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 8 7 4 7-4M14 12v8M7 16l-3 2m17-2 3 2" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="20" r="2" fill="currentColor"/><circle cx="24" cy="20" r="2" fill="currentColor"/></svg>
       </div>
-      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.13.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
+      <div><div class="brand-title"><div class="brand-name">CLI Mesh</div><span class="version-tag">v0.14.0</span><button type="button" id="refreshVersion" hidden class="version-refresh">刷新新版</button></div><div class="brand-subtitle">Orchestration workspace</div></div>
     </div>
     <div class="topbar-spacer"></div>
+    <a class="button hud-entry" href="/hud" target="_blank" rel="noopener" title="在新窗口打开悬浮栏">悬浮栏</a>
     <button class="button" id="reviewButton" type="button">待确认 <span id="reviewCount">0</span></button>
     <div id="connectionStatus" class="connection" data-state="connecting" role="status" aria-live="polite" title="Server-Sent Events 连接状态">
       <span class="connection-dot"></span><span id="connectionLabel" class="connection-label">正在连接</span>
@@ -1933,7 +1936,17 @@
               state.canvasBySession.set(sid, canvas);
             }
           } catch {}
+          const target = new URLSearchParams(location.search).get("session");
+          if (target && state.sessions.some(s => s.session_id === target)) {
+            sid = target;
+          }
           await selectSession(sid);
+          if (target && sid !== target) toast("对应会话已不可用，已打开当前列表");
+          if (target === sid && state.sessionDetail?.session?.session_id === sid) {
+            const query = new URLSearchParams(location.search);
+            const canvas = query.get("canvas"), node = query.get("node");
+            if (canvas && node) selectNode(node, canvas);
+          }
         }
       }
 

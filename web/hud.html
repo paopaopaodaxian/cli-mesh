@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>CLI Mesh · 悬浮栏</title>
+    <link rel="icon" href="/hud-icon.png" />
+    <link rel="stylesheet" href="/hud.css" />
+    <script defer src="/hud-model.js"></script>
+    <script defer src="/hud-flight.js"></script>
+    <script defer src="/hud.js"></script>
+  </head>
+  <body>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      style="position: absolute; width: 0; height: 0"
+      aria-hidden="true"
+    >
+      <defs>
+        <symbol id="brand-kimi" viewBox="0 0 32 32">
+          <path fill="#fff" d="M4 5h6v22H4zM20 5h7L17 15.4 28 27h-8L10 15.4z" />
+          <circle fill="#659eff" cx="27" cy="5" r="3.4" stroke="#141621" stroke-width="1.5" />
+        </symbol>
+        <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+        <symbol id="open" viewBox="0 0 24 24">
+          <path d="M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M13 3h8v8M21 3 10 14" />
+        </symbol>
+        <symbol id="clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol id="check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-10" /></symbol>
+        <symbol id="token" viewBox="0 0 24 24">
+          <ellipse cx="12" cy="6" rx="8.5" ry="3.5" />
+          <path d="M3.5 6v12c0 4.7 17 4.7 17 0V6m-17 6c0 4.7 17 4.7 17 0" />
+        </symbol>
+        <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5" /></symbol>
+        <symbol id="alert" viewBox="0 0 24 24"><path d="M12 6v8m0 4v.2" stroke-width="3.5" /></symbol>
+        <symbol id="play" viewBox="0 0 24 24">
+          <path d="M6 5Q6 3 8 4l12 7q1.5 1 0 2L8 20q-2 1-2-1z" fill="currentColor" />
+        </symbol>
+        <symbol id="stop" viewBox="0 0 24 24">
+          <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+        </symbol>
+        <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+        <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+        <symbol id="sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.6 1.6m12.8 12.8L20 20M4 20l1.6-1.6M18.4 5.6 20 4" />
+        </symbol>
+        <symbol id="moon" viewBox="0 0 24 24">
+          <path d="M21 13.5A9.3 9.3 0 0 1 10.5 3 9.2 9.2 0 1 0 21 13.5Z" />
+        </symbol>
+        <symbol id="pin" viewBox="0 0 24 24">
+          <path d="m15 3 6 6-4 1-5 5-.5 4.5-7-7L9 12l5-5zM8 16l-5 5" />
+        </symbol>
+        <symbol id="unknown" viewBox="0 0 24 24">
+          <path d="M7 8a5 5 0 1 1 8 4c-2 1-3 1-3 4M12 20v.1" />
+        </symbol>
+        <symbol id="queue" viewBox="0 0 24 24"><path d="M7 5v14M16 5v14" /></symbol>
+        <symbol id="dismiss" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M6 6l12 12" />
+        </symbol>
+        <symbol id="stack" viewBox="0 0 24 24">
+          <path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" />
+        </symbol>
+        <symbol id="again" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7" /></symbol>
+        <symbol id="fold-icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="thread" viewBox="0 0 24 24">
+          <path
+            d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2zM8 8h8M8 13h5"
+          />
+        </symbol>
+
+        <linearGradient id="blue" x1="0" x2=".8" y2="1">
+          <stop stop-color="#83e0ff" />
+          <stop offset=".46" stop-color="#659bff" />
+          <stop offset="1" stop-color="#7050ed" />
+        </linearGradient>
+        <linearGradient id="spectrum" x1="0" x2="1" y2=".14">
+          <stop stop-color="#4788f7" />
+          <stop offset=".34" stop-color="#40d4ce" />
+          <stop offset=".63" stop-color="#ffdd65" />
+          <stop offset="1" stop-color="#ff7869" />
+        </linearGradient>
+        <symbol id="brand-codex" viewBox="0 0 32 32">
+          <path
+            fill="url(#blue)"
+            d="M6 7C7 3 11 2 16 3s8 0 10 5c4 2 5 5 4 9-1 5-4 5-5 8-3 5-7 5-12 4-6 1-8-3-9-7-4-4-3-10 2-15Z"
+          />
+          <path
+            d="m9 11 5 5-5 5m8-1h6"
+            stroke="#fff"
+            stroke-width="2.3"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="brand-agy" viewBox="0 0 32 32">
+          <path
+            fill="url(#spectrum)"
+            d="M1 24C7 21 8 4 16 4s10 16 15 20c2 3-2 5-5 2-5-4-6-8-10-8S9 26 5 27c-3 1-6 0-4-3Z"
+          />
+        </symbol>
+        <symbol id="brand-deepseek" viewBox="0 0 32 32">
+          <path
+            fill="#648cff"
+            d="M2 11q8-6 17 2c0-4 3-6 7-5q0 4-3 6 3 2 7-1 0 5-6 6c-6 12-21 6-22-8Zm9 1q-2 3 8 9c-1-4-3-6-8-9Z"
+            fill-rule="evenodd"
+          />
+          <circle cx="6.5" cy="15" r="1.3" fill="#121a36" />
+        </symbol>
+        <symbol id="brand-claude" viewBox="0 0 32 32">
+          <path
+            d="M16 2v28M2 16h28M6 6l20 20M26 6 6 26M3 11l26 10M11 3l10 26M21 3 11 29M29 11 3 21"
+            stroke="#ff936e"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+        </symbol>
+        <symbol id="brand-shell" viewBox="0 0 32 32">
+          <path
+            d="m6 9 7 7-7 7m10-1h10"
+            fill="none"
+            stroke="#b4d1e2"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </symbol>
+        <symbol id="brand-gemini" viewBox="0 0 32 32">
+          <path fill="url(#blue)" d="M1 16Q15 15 16 1q1 14 15 15-14 1-15 15Q15 17 1 16" />
+        </symbol>
+        <symbol id="brand-qwen" viewBox="0 0 32 32">
+          <path
+            fill="none"
+            stroke="#ab95fd"
+            stroke-width="3"
+            d="M10 6h12l6 10-6 10H10L4 16ZM9 16h14m-7-7v14"
+          />
+        </symbol>
+        <symbol id="exit" viewBox="0 0 24 24"><path d="M12 3v9M6 6a9 9 0 1 0 12 0" /></symbol>
+      </defs>
+    </svg>
+    <svg id="sky" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="fold" x2="1" y2=".6">
+          <stop stop-color="white" />
+          <stop offset="1" stop-color="#c8e0ff" />
+        </linearGradient>
+      </defs>
+      <g id="trails"></g>
+    </svg>
+    <main id="desk" aria-label="CLI Mesh">
+      <section id="hud" aria-label="CLI Mesh 悬浮栏">
+        <button
+          id="home"
+          class="glass"
+          aria-label="CLI Mesh 总览，拖动可停靠屏幕两侧"
+          title="点击查看总览，拖动停靠到两侧"
+        >
+          <img src="/hud-icon.png" alt="" />
+        </button>
+        <div id="rail" class="glass" role="group" aria-label="Agent 状态"></div>
+        <div id="titles"></div>
+        <div id="connection" class="glass" role="status" hidden></div>
+        <div id="panels" aria-label="会话卡片"></div>
+      </section>
+    </main>
+
+    <div id="browser" hidden>
+      <a href="/" target="_blank" rel="noopener"><img src="/hud-icon.png" alt="" /> CLI Mesh</a>
+      <span>悬浮栏</span>
+    </div>
+  </body>
+</html>

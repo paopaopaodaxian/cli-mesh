@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import agy_sync, codex_titles, native_usage, store
+from . import agy_sync, codex_titles, context_samples, native_usage, store
 from .codex_titles import get_codex_db_path, get_codex_sessions_dir
 
 XML_BLOCK_RE = re.compile(
@@ -294,6 +294,11 @@ def parse_rollout(
     first_user_title = ""
     last_user_text = ""
     spawns = []
+    followups = []
+    # A controller can be busy without a canvas. Only observe lifecycle events
+    # in this existing parse, never infer its completion from a worker receipt.
+    activity = {"state": "unknown"}
+    closes = {"task_complete": "done", "turn_aborted": "stop", "task_failed": "error"}
 
     for idx, rec in enumerate(records):
         rtype = rec.get("type")
@@ -308,6 +313,16 @@ def parse_rollout(
             user_text = _clean_user_text(str(payload.get("message") or ""))
         elif rtype == "response_item" and payload.get("type") == "message" and payload.get("role") == "user":
             user_text = _extract_message_text(payload.get("content"))
+
+        event = payload.get("type") if rtype == "event_msg" else None
+        if event == "task_started" or (user_text and activity["state"] != "run"):
+            activity = dict(state="run", started_at=ts)
+            followups.clear()
+        elif isinstance(event, str) and event in closes:
+            activity.update(state=closes[event], ended_at=ts)
+        elif (rtype == "response_item" and payload.get("role") == "assistant"
+              and payload.get("phase") == "final_answer"):
+            activity.update(state="done", ended_at=ts)
 
         if user_text:
             if not first_user_title:
@@ -330,6 +345,14 @@ def parse_rollout(
         if rtype == "response_item" and payload.get("type") == "function_call":
             fn_name = str(payload.get("name") or "").strip()
             args = _parse_arguments(payload.get("arguments"))
+            if fn_name.lower().split("__")[-1] == "followup_task" and args.get("target"):
+                # Reusing an existing Codex agent does not create a second
+                # canvas node. Match its own receipt and final message.
+                call = str(payload.get("call_id") or "").strip()
+                ended, output = outputs_by_call_id.get(call, (None, ""))
+                followups.append((idx, dict(started_at=ts, ended_at=ended, log_text=output,
+                                            status=_parse_output_status(output)), args["target"]))
+                continue
             classified = _classify_function_call(fn_name, args)
             if classified is None:
                 continue
@@ -376,6 +399,14 @@ def parse_rollout(
                 spawns.append((idx, current_turn["nodes"][-1], args.get("task_name")))
 
     _apply_agent_events(spawns, records)
+    if followups:
+        _apply_agent_events(followups, records)
+        # Explicit allowlist: don't persist task text, agent replies or tool
+        # arguments in controller activity, even for a failed call.
+        activity["followups"] = [
+            dict(seq=idx, status=n["status"], started_at=n["started_at"], ended_at=n["ended_at"])
+            for idx, n, _ in followups
+        ]
     has_running = any(n["status"] == "running" for turn in turns for n in turn["nodes"])
     valid_turns = [t for t in turns if t["nodes"]]
     # A headless exec may already be accounted for as a dispatched task.
@@ -399,6 +430,10 @@ def parse_rollout(
     title = db_title or first_user_title or turns[0]["summary"] or f"Codex {raw_session_id[:8]}"
     created_at = session_created_at or records[0].get("timestamp") or turns[0]["created_at"]
     updated_at = records[-1].get("timestamp") or created_at
+    samples = context_samples.collect("Codex", records)
+    activity.update(thread=raw_session_id, updated_at=updated_at,
+                    named=bool(db_title and not any(db_title in t["user_text"] for t in turns)),
+                    context=samples[-1] if samples else None)
 
     return {
         "raw_id": raw_session_id,
@@ -409,6 +444,7 @@ def parse_rollout(
         "updated_at": updated_at,
         "has_running": has_running,
         "turns": valid_turns,
+        "controller_activity": activity,
         "controller_usage": native_usage.from_records("Codex", records, diagnostics=True),
     }
 
@@ -428,6 +464,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             if not existing.get("custom_title"):
                 new_data["title"] = parsed["title"]
             new_data["controller_usage"] = parsed["controller_usage"]
+            new_data["controller_activity"] = parsed["controller_activity"]
             new_data["initiator"] = "Codex"
             if parsed.get("updated_at") and parsed["updated_at"] > (existing.get("updated_at") or ""):
                 new_data["updated_at"] = parsed["updated_at"]
@@ -438,6 +475,7 @@ def _upsert_session(parsed: Dict[str, Any]) -> bool:
             (sdir / "canvases").mkdir(parents=True, exist_ok=True)
             data = {
                 "session_id": sid,
+                "controller_activity": parsed["controller_activity"],
                 "controller_usage": parsed["controller_usage"],
                 "title": parsed["title"],
                 "initiator": "Codex",

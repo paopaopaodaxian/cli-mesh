@@ -20,6 +20,13 @@
       "default_timeout": 1200,
       "default_idle_timeout": 360
     },
+    "agy": {
+      "name": "Antigravity",
+      "color": "#0ea5e9",
+      "cmd": ["agy", "--disable-slash-commands", "--output-format", "text", "-p", "{prompt}"],
+      "default_timeout": 1200,
+      "default_idle_timeout": 360
+    },
     "codex": {
       "name": "Codex",
       "color": "#10b981",

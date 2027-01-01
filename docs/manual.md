@@ -285,6 +285,40 @@ Codex 和 Antigravity（AGY）可以分别担任主控，负责拆分、决策�
 
 本地回归可执行 `CLI_MESH_DISABLE_AGY_SYNC=1 python3 -B -m unittest discover -s tests -v`。
 
+## 桌面悬浮栏
+
+从仓库根目录任选一种方式启动。默认端口为 3721。启动器会检查服务和数据目录，只有在能确认旧服务空闲时才尝试替换。若仍有执行、排队或待审核任务，请处理完后重新打开。退出悬浮栏会保留服务和网页。
+
+| 目的 | 命令 |
+| --- | --- |
+| 启动服务和 macOS 悬浮栏 | `open "./CLI Mesh.app"` |
+| 只打开网页画布 | `"./CLI Mesh.app/Contents/MacOS/launch" --web` |
+| 只启动后台服务 | `CLI_MESH_NO_OPEN=1 "./CLI Mesh.app/Contents/MacOS/launch"` |
+| 在终端前台运行服务 | `python3 cli_mesh.py serve` |
+| 用隐藏窗口检查原生 WebKit 加载及点击区域 | `"./CLI Mesh.app/Contents/MacOS/launch" --hud-self-test` |
+
+首次启动使用本机 `xcrun swiftc` 编译，缓存位于数据目录的 `cache/macos`。缺少工具链时会打开 [浏览器悬浮栏](http://127.0.0.1:3721/hud)。浏览器内不提供桌面置顶或原生跳转。启动器也接受 `CLI_MESH_WEB_ONLY=1`。仅使用网页时，访问 [原观测台](http://127.0.0.1:3721/) 即可。
+
+- 拖动顶部图标换边或调整高度，单击查看全部会话。右键大图标可固定对话或折叠子代理。编号和固定状态保存在当前界面的本地存储，最多固定 4 个对话。网页画布原有的置顶设置独立保留。
+- 主控最多展开 4 个，待处理项优先。每组展开 3 个子代理。点 `+N` 查看其他项。待审核项持续保留，状态未知项最多提醒 10 分钟，当前任务的执行或验收异常最多提醒 24 小时。原网页可查历史。
+- 新任务从队列进入执行时播放纸飞机。任务回传后收起小图标，主控仍在工作时显示汇总状态。全部结束 30 秒后保留最近 3 个已完成对话，最后一次完成 10 分钟后收起，固定项保留。首次加载、唤醒和重连跳过历史动画。系统启用减少动态效果时直接更新状态。
+- 原生窗口仅在 Codex 会话 ID 与完整线程标识相符、且系统已注册 Codex 处理程序时尝试跳转。其他情况打开对应网页会话。点击小图标进入详情，再打开任务节点。没有独立节点的原生协作会回到所属会话。
+- 悬浮栏读取本机状态，不调用模型。标题和任务标签可能显示在屏幕上。共享屏幕前可退出悬浮栏。没有可靠计量时不展示 Token 数值。
+
+### 指定 AGY 执行
+
+`initiator=agy` 表示派发任务的主控，`cli=agy` 表示被调用的执行端。后者需要已登录的 Antigravity CLI，优先在 PATH 中查找 `agy`，其次检查 `~/.local/bin/agy`。内置命令为 `agy --disable-slash-commands --output-format text -p "{prompt}"`。默认 `auto` 路由保持不变。显式指定 AGY 不会自动转交给 Kimi。
+
+先创建独立画布，再并行测试两个执行端。请在允许这两个模型访问的工作目录执行，此操作会使用对应账户的额度。讨论任务中的只读要求通过提示传达，执行端仍受各自的本机权限设置约束。
+
+```bash
+python3 cli_mesh.py new-canvas --session-id demo --canvas-id main --initiator codex --title "并行连通测试"
+python3 cli_mesh.py run --session-id demo --canvas-id main --cwd "$PWD" --cli agy --label "AGY 连通测试" --task-type discussion --risk-level low --prompt "请勿调用工具或访问文件。只回答 13 加 29 的结果。" --background
+python3 cli_mesh.py run --session-id demo --canvas-id main --cwd "$PWD" --cli kimi --kimi-fresh --label "Kimi 连通测试" --task-type discussion --risk-level low --prompt "请勿调用工具或访问文件。只回答 13 加 29 的结果。" --background
+```
+
+本地测试可运行 `node --test tests/*.cjs` 和 `python3 -B -m unittest discover -s macos`。macOS 原生测试需要 Swift 工具链。
+
 ## 仅主控对话
 
 开启默认同步后，在 Codex 或 AGY 中直接提问，左侧会显示「仅主控」和累计实报 Token。选中对话可查看缓存读取、未缓存输入和输出，缓存读取已包含在输入中。用量随本地日志更新，缺少实报时显示「暂无读数」。主控单独工作期间不会创建任务节点。以后在同一对话派发任务，可展开对应轮次查看任务流程。「Token 用量」仍保留整段主控消耗，派发任务单列。
@@ -580,7 +614,7 @@ Codex 出现重连提示后，须再收到有效最终回答和完成事件，�
 
 ## 扩展多 CLI 适配表
 
-适配表位于 `config/adapters.json`。当前配置包含 `kimi`、`codex`、`claude`、`qwen`、`gemini` 和 `shell`；文件不存在时回退到内置的 `kimi`、`codex`、`shell`。
+适配表位于 `config/adapters.json`。当前配置包含 `deepseek`、`kimi`、`agy`、`codex`、`claude`、`qwen`、`gemini` 和 `shell`。文件不存在时回退到内置的 `deepseek`、`kimi`、`agy`、`codex`、`shell`。
 
 每个适配器的字段如下：
 
@@ -620,7 +654,7 @@ python3 cli_mesh.py run \
 
 ## MCP Server 接入
 
-CLI Mesh 0.13.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+CLI Mesh 0.14.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
 
 只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
 

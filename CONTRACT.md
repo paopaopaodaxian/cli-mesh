@@ -1,6 +1,6 @@
-# CLI Mesh 0.13.0 核心契约（CONTRACT.md）
+# CLI Mesh 0.14.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.13.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 0.14.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -274,7 +274,7 @@ $CLI_MESH_HOME/
 
 - `cmd` 支持字符串数组（逐元素替换 `{prompt}` 与 `{cwd}`，避免 Shell 拼接）或单个 Shell 命令模板字符串。
 - `default_timeout` 和 `default_idle_timeout` 分别提供总超时与无输出空闲超时的默认值，可由 CLI 参数覆盖；`0` 关闭对应超时。
-- 内置回退配置包含 `deepseek`、`kimi`、`codex`、`shell`，总超时依次为 `1200`、`1200`、`1200`、`600` 秒，空闲超时依次为 `360`、`180`、`180`、`120` 秒。仓库适配表将 Kimi 和 Codex 的空闲超时设为 `360` 秒。
+- 内置回退配置包含 `deepseek`、`kimi`、`agy`、`codex`、`shell`，总超时依次为 1200、1200、1200、1200、600 秒，空闲超时依次为 480、180、360、480、120 秒。仓库适配表将 Kimi、Shell 的空闲超时分别设为 360、180 秒。AGY 仅供显式指定。
 - 当前项目的 `config/adapters.json` 可覆盖内置值并增加其他适配器。以 `GET /api/adapters` 返回的实际生效配置为准；返回适配器还可能带有界面展示字段，如 `display_badges`。
 
 ---
@@ -353,12 +353,20 @@ MCP `recover_tasks` 和同源 POST `/api/nodes/<sid>/<cid>/<nid>/recover` 共用
 - 返回 `web/index.html`（`text/html; charset=utf-8`）。
 - 若该文件不存在，返回简短 HTML 提示页（HTTP 200）。
 
+- `/?session=<sid>` 选中对应会话。可同时提供 `canvas` 和 `node` 打开指定任务。标识按 URL 查询参数编码。
+
+#### 悬浮栏
+
+- `GET /hud` 和 `GET /hud.html` 返回同一个前端。页面通过 `GET /api/stream` 的 `update` 事件和定时刷新重新读取 `GET /api/hud`，不直接读取会话日志。
+- `GET /api/hud` 返回只读 `{"sessions": [...]}`。每项有 `id`、`agent`、`project`、`job`、`state`、`thread`、`children` 和可选的 `idle`。子任务按会话区分，提供 `id`、`agent`、`job`、`state`、`runId`、`canvas`、`node`，转交时可含 `handoffFrom`。无独立节点时画布和节点标识为空。
+- 两类记录的 `startedAt`、`updatedAt`、`endedAt` 使用 Unix 毫秒。时间、用量 `tokens` 和上下文百分比 `context` 缺失时可为 `null`。状态可为 `run`、`merge`、`queue`、`wait`、`error`、`verify`、`unknown`、`passed`、`stop` 或 `done`。该接口不返回原始任务提示词、命令、日志和工作目录。
+
 ### 4.2 `GET /api/health`
 
 ```json
 {
   "ok": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -626,7 +634,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.13.0`。提供八个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.14.0`。提供八个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 

@@ -8,7 +8,27 @@
 
 比如给订单导出加一列。主控先约定字段名，让两个任务并行修改接口和中文表头，再让 Shell 等两边都完成后跑回归。某一项没交付，点开那个节点就能看到谁尝试过、为什么转交、最后有没有通过检查。
 
-[v0.13.0 更新说明](CHANGELOG.md) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
+[v0.14.0 更新说明](CHANGELOG.md) · [桌面悬浮栏](#桌面悬浮栏) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
+
+## 桌面悬浮栏
+
+在 macOS 上，双击仓库里的 **CLI Mesh.app**，或在项目根目录运行 `open "./CLI Mesh.app"`。悬浮栏停在桌面边缘。拖动顶部图标可以换边，点一下能打开所有对话或回到[网页画布](http://127.0.0.1:3721/)。
+
+<p><img src="docs/images/hud-0.14.png" width="335" alt="三个 Codex 和一个 AGY 分开编号。两个主控都在用 DeepSeek，另有四个主控折叠。"> <img src="docs/images/hud-flight-0.14.webp" width="335" alt="纸飞机从 Codex 飞出，AGY 和 Kimi 接收任务，完成后分别回传。"></p>
+
+*两图均为悬浮栏使用示例数据的浏览器画面。左图展示多个对话，右图演示一次并行派发与回传。桌面窗口的背景透明。*
+
+- **认对话**　大图标是主控，编号跟随对话。悬停可看标题。小图标沿分支挂在对应主控下面，同一对话里的多个 DeepSeek 用 A、B 区分。
+- **看进度**　纸飞机飞出并折返时出现新子代理，回传后自动收起。最多展开 4 个主控，每组 3 个子代理，点 `+N` 看其余任务。全部完成 30 秒后保留最近 3 个，最后一次完成 10 分钟后只留入口和固定项。
+- **找任务**　右键主控可固定或折叠。点击可识别的 Codex 主控会尝试回到原对话。AGY 和缺少原生标识的会话打开网页画布。点子代理可查看详情，再到网页处理审批、复验和恢复。
+
+首次打开原生窗口需要 Xcode 命令行工具，编译结果缓存在本机。编译不可用时启动器会打开[浏览器悬浮栏](http://127.0.0.1:3721/hud)。仅用网页可运行 `python3 cli_mesh.py serve`。默认同步本机 Codex 和 AGY 记录，详见[数据与权限](#数据与权限)和[启动选项](docs/manual.md#桌面悬浮栏)。
+
+**让 AGY 和 Kimi 同时执行**　安装并登录两个 CLI 后，可把这句交给已接入 Mesh 的主控。实际派发会使用各自的模型额度，查看悬浮栏不会额外调用模型。
+
+> 在当前对话的同一张画布上，用 dispatch_batch 同时发出两个独立的只读讨论任务。指定 cli=agy 检查退款规则中的重复提交，指定 cli=kimi 检查超时重试。两边都用 task_type=discussion，不修改文件，等两份回答返回后汇总。
+
+`cli=agy` 只在明确指定时调用。默认的 `auto` 仍由 DeepSeek 优先执行普通任务，未完成时按规则转交 Kimi。升级时请等任务结束，更新代码后重新打开客户端并重连 MCP。
 
 ## 我用得上吗？
 
@@ -65,7 +85,7 @@ Codex 和 Antigravity（AGY）每个主会话默认使用一张画布。历史�
 
 ## 先跑一次演示
 
-在 macOS 上准备好 Python 3.11+、Git 和 `/bin/zsh`。项目只用 Python 标准库。这次演示只运行本地 Shell 命令，无需登录模型，也不消耗模型 Token。
+在 macOS 上准备好 Python 3.11+、Git 和 `/bin/zsh`。调度和网页服务只用 Python 标准库。这次演示只运行本地 Shell 命令，无需登录模型，也不消耗模型 Token。
 
 ```bash
 git clone https://github.com/paopaopaodaxian/cli-mesh.git
@@ -138,7 +158,7 @@ Kimi 的续接规则保持兼容：在同一主控对话、同一工作目录、
 
 ## 接入 Codex 或 Antigravity
 
-按需安装和登录执行端。在主控启动环境中用 `command -v dsh` 和 `command -v kimi` 检查路径。完整自动流程使用 DeepSeek Harness 的 `dsh headless --json` 和 Kimi CLI。实际模型和账号由对应 CLI 的本机配置决定。要复用 Kimi 会话，需安装支持 `--session` 的 Kimi CLI，项目实测版本为 2.10.0。DeepSeek 会话续接通过 `dsh headless --json` 原生 `--session-id` 完成，需保留 DSH 本机会话记录并使用默认模板。
+按需安装和登录执行端。在主控启动环境中用 `command -v dsh`、`command -v kimi` 和 `command -v agy` 检查所需工具的路径。完整自动流程使用 DeepSeek Harness 的 `dsh headless --json` 和 Kimi CLI。实际模型和账号由对应 CLI 的本机配置决定。要复用 Kimi 会话，需安装支持 `--session` 的 Kimi CLI，项目实测版本为 2.10.0。DeepSeek 会话续接通过 `dsh headless --json` 原生 `--session-id` 完成，需保留 DSH 本机会话记录并使用默认模板。
 
 1. 在项目根目录运行 `python3 cli_mesh.py serve`，打开[本机观测台](http://127.0.0.1:3721)。macOS 也可使用仓库内的 `CLI Mesh.app`，请保留它与源码的相对位置。
 2. 按[主控接入示例](docs/manual.md#mcp-server-接入)合并对应配置，替换为本机的绝对路径，重新连接 MCP 服务。浏览器用于观察任务，主控通过 MCP 工具派发。
@@ -159,7 +179,7 @@ Kimi 的续接规则保持兼容：在同一主控对话、同一工作目录、
 
 例如任务声明交付 `report.html`，实际写入 `out/report.html`。观测台会提示候选路径。主控核实内容后可以[关联后续复验](docs/manual.md#产物路径复验)，不用再让 Kimi 执行一遍。
 
-也可以[直接使用命令行](docs/manual.md#命令行示例)。[适配表](config/adapters.json)包含 DeepSeek、Kimi、Codex、Claude Code、Qwen、Gemini 和 Shell。新增工具可参考[适配器示例](docs/manual.md#扩展多-cli-适配表)。
+也可以[直接使用命令行](docs/manual.md#命令行示例)。[适配表](config/adapters.json)包含 DeepSeek、Kimi、AGY、Codex、Claude Code、Qwen、Gemini 和 Shell。新增工具可参考[适配器示例](docs/manual.md#扩展多-cli-适配表)。
 
 ## 数据与权限
 

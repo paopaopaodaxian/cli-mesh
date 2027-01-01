@@ -66,6 +66,13 @@ DEFAULT_ADAPTERS: Dict[str, Dict[str, Any]] = {
         "default_timeout": 1200,
         "default_idle_timeout": 180,
     },
+    "agy": {
+        "name": "Antigravity",
+        "color": "#0ea5e9",
+        "cmd": ["agy", "--disable-slash-commands", "--output-format", "text", "-p", "{prompt}"],
+        "default_timeout": 1200,
+        "default_idle_timeout": 360,
+    },
     "codex": {
         "name": "Codex",
         "color": "#10b981",
@@ -183,9 +190,11 @@ def build_command(
 
     if isinstance(template, list):
         argv = [_subst(str(part)) for part in template]
-        local_bins = {"kimi": ".kimi-code/bin/kimi", "dsh": ".local/bin/dsh"}
-        if argv and (cli, argv[0]) in (("kimi", "kimi"), ("deepseek", "dsh")) and not shutil.which(argv[0]):
-            local = Path.home() / local_bins[argv[0]]
+        local_bins = {("kimi", "kimi"): ".kimi-code/bin/kimi",
+                      ("deepseek", "dsh"): ".local/bin/dsh",
+                      ("agy", "agy"): ".local/bin/agy"}
+        if argv and (cli, argv[0]) in local_bins and not shutil.which(argv[0]):
+            local = Path.home() / local_bins[cli, argv[0]]
             if local.is_file() and os.access(local, os.X_OK):
                 argv[0] = str(local)
         display = " ".join(shlex.quote(a) for a in argv)
