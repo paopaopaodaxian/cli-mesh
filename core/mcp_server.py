@@ -57,7 +57,7 @@ def _maybe_reload_core() -> bool:
 
 SERVER_INFO = {
     "name": "cli-mesh",
-    "version": "0.14.0",
+    "version": "1.0.0",
 }
 
 PROTOCOL_VERSION = "2024-11-05"

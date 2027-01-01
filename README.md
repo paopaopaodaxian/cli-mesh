@@ -8,7 +8,9 @@
 
 比如给订单导出加一列。主控先约定字段名，让两个任务并行修改接口和中文表头，再让 Shell 等两边都完成后跑回归。某一项没交付，点开那个节点就能看到谁尝试过、为什么转交、最后有没有通过检查。
 
-[v0.14.0 更新说明](CHANGELOG.md) · [桌面悬浮栏](#桌面悬浮栏) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
+[v1.0.0 更新说明](CHANGELOG.md) · [桌面悬浮栏](#桌面悬浮栏) · [免模型演示](#先跑一次演示) · [接入主控](#接入-codex-或-antigravity) · [使用手册](docs/manual.md) · [Kimi 复用实测](docs/token-benchmark-0.5.md) · [MIT](LICENSE)
+
+**CLI Mesh 1.0 已发布。** 从 v0.14.0 升级可继续使用现有配置和历史会话，无需迁移数据。等任务完成后重新打开客户端、刷新网页并重连 MCP。[查看正式版](https://github.com/paopaopaodaxian/cli-mesh/releases/tag/v1.0.0)
 
 ## 桌面悬浮栏
 

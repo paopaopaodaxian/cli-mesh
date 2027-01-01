@@ -654,7 +654,7 @@ python3 cli_mesh.py run \
 
 ## MCP Server 接入
 
-CLI Mesh 0.14.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
+CLI Mesh 1.0.0 通过 stdio 提供 MCP Server，客户端会按需启动 `python3 cli_mesh.py mcp`，无需为 MCP 单独常驻进程。浏览器观测仍需运行 `python3 cli_mesh.py serve`。
 
 只配置需要的客户端，合并到已有配置中，保留其他服务。先在项目根目录运行 `pwd` 和 `command -v python3`，将下面的脚本与 Python 路径替换为实际绝对路径。
 

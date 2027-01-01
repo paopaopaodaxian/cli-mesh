@@ -6,7 +6,11 @@
 
 CLI Mesh runs on your machine. Your existing assistant plans the work and reviews the result. Mesh runs the command-line tools you choose, tracks dependencies, and shows every attempt on a local dashboard.
 
-[Try the demo](#try-the-demo) · [Connect your assistant](#connect-your-assistant) · [Example prompts](#example-prompts) · [What's new in v0.14.0](#whats-new-in-v0140) · [Token usage](#token-usage) · [MIT](LICENSE)
+[Try the demo](#try-the-demo) · [Connect your assistant](#connect-your-assistant) · [Example prompts](#example-prompts) · [What's new in v1.0.0](#whats-new-in-v100) · [Token usage](#token-usage) · [MIT](LICENSE)
+
+## What's new in v1.0.0
+
+[CLI Mesh 1.0](https://github.com/paopaopaodaxian/cli-mesh/releases/tag/v1.0.0) is the first stable release. It keeps the CLI commands, eight MCP tools, HTTP endpoints, and on-disk data format from v0.14.0. No data migration is required. Let pending work finish, update the checkout, reopen the app, refresh the dashboard, and reconnect MCP.
 
 ## What's new in v0.14.0
 

@@ -1,6 +1,6 @@
-# CLI Mesh 0.14.0 核心契约（CONTRACT.md）
+# CLI Mesh 1.0.0 核心契约（CONTRACT.md）
 
-本文档定义 CLI Mesh 0.14.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
+本文档定义 CLI Mesh 1.0.0 的存储目录、JSON 数据结构、调度与验收规则、HTTP API、SSE 事件格式、MCP 工具及适配器配置。前端（`web/index.html`）、适配表（`config/adapters.json`）、CLI（`cli_mesh.py`）与 MCP Server 均须严格遵守本契约。
 
 ---
 
@@ -366,7 +366,7 @@ MCP `recover_tasks` 和同源 POST `/api/nodes/<sid>/<cid>/<nid>/recover` 共用
 ```json
 {
   "ok": true,
-  "version": "0.14.0",
+  "version": "1.0.0",
   "home": "/work/cli-mesh-data",
   "code_mtime": 1781680800
 }
@@ -634,7 +634,7 @@ data: {"ts": 1734258000.123, "reason": "change"}
 
 ## 6. MCP Server 工具规范（`python3 cli_mesh.py mcp`）
 
-MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `0.14.0`。提供八个工具，其中 `recheck_artifacts` 见下文链接。
+MCP 使用标准 stdio JSON-RPC 2.0，协议版本为 `2024-11-05`，`serverInfo.version` 为 `1.0.0`。提供八个工具，其中 `recheck_artifacts` 见下文链接。
 
 [产物路径复验](#051-产物路径复验)
 

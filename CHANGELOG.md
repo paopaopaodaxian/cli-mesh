@@ -1,5 +1,13 @@
 # CLI Mesh 版本记录
 
+## v1.0.0 · 首个正式版
+
+**2027-01-01 发布。** 本版沿用 v0.14.0 的功能和数据格式，统一了 macOS 客户端、网页画布、服务健康检查和 MCP 的版本号。CLI 命令、八个 MCP 工具和 HTTP 接口保持兼容，现有配置及历史会话无需迁移。
+
+升级前请等任务结束并处理待审核项。更新源码后，重新打开客户端、刷新网页并重连 MCP。网页左上角应显示 `v1.0.0`，`GET /api/health` 与 MCP 初始化响应中的版本号均为 `1.0.0`。
+
+[正式版](https://github.com/paopaopaodaxian/cli-mesh/releases/tag/v1.0.0) · [接口契约](CONTRACT.md) · [English overview](README.en.md#whats-new-in-v100)
+
 ## v0.14.0 · macOS 悬浮栏与多会话状态
 
 **2027-01-01 发布。** 双击项目内的 `CLI Mesh.app` 打开悬浮栏，原网页画布继续可用。[多会话截图和派发动图](README.md#桌面悬浮栏) · [English overview](README.en.md#whats-new-in-v0140)
